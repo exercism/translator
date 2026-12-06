@@ -19,6 +19,10 @@
 //   --scope=<file>       JSON `{ "paths": [...], "units": [...] }`: only those repo-relative
 //                        paths and those catalog unit ids are in scope. Written by
 //                        scripts/lib/issue-scope.mjs from what the PR requires, never by hand.
+//   --hold=<file>        JSON `{ "<unit id>": ["<hash>", ...] }`: a stale catalog unit is left
+//                        as it is when its stamp is one of the hashes listed for it, because
+//                        that translation was made for an open PR's English. Written by
+//                        scripts/catch-up.mjs, never by hand.
 //   --list-types         print the type ids this script can run, one per line, and exit
 //
 // Examples:
@@ -621,6 +625,10 @@ async function translateCatalog({ lib, run, locale, flags, spec }) {
     counts.total += 1;
     const entries = catalogs.targetEntries(kind, unit, flatTarget);
     const state = catalogs.unitState(unit, entries, stamps);
+    if (state === catalogs.STALE && run.hold?.[unit.id]?.includes(stamps[unit.id])) {
+      counts.kept += 1;
+      continue;
+    }
     const needed = unit.plural ? (unit.ordinal ? ordinal : cardinal) : [];
     const short = unit.plural && Object.keys(entries).length > 0 && needed.some((category) => !(category in entries));
     if (state === catalogs.MISSING || state === catalogs.STALE || short) work.push({ unit, previous: state === catalogs.MISSING ? null : entries });
@@ -670,7 +678,7 @@ async function translateCatalog({ lib, run, locale, flags, spec }) {
   const size = config().engine.catalog_batch_units;
   const batches = [];
   for (let i = 0; i < limited.length; i += size) batches.push(limited.slice(i, i + size));
-  log(`${locale} ${type}: ${limited.length} unit(s) to translate in ${batches.length} batch(es) (${counts.held} already held${counts.copied ? `, ${counts.copied} copied from identical English` : ""})`);
+  log(`${locale} ${type}: ${limited.length} unit(s) to translate in ${batches.length} batch(es) (${counts.held} already held${counts.kept ? `, ${counts.kept} kept for an open PR` : ""}${counts.copied ? `, ${counts.copied} copied from identical English` : ""})`);
 
   const prefix = fixedPrefix({ locale, howto, shape: "catalog", plural: { cardinal, ordinal: kind === "frontend" ? ordinal : null } });
   const spelling = plurals.PLURAL_SPELLING[kind];
@@ -889,6 +897,7 @@ async function main() {
     apiKey: dryRun || process.env.TRANSLATOR_TEST_ENGINE ? null : envKey("DEEPSEEK_API_KEY"),
     dir: path.join(ROOT, "state", "runs", `${stamp}-${name}`),
     scope: typeof flags.scope === "string" ? JSON.parse(fs.readFileSync(path.resolve(flags.scope), "utf8")) : null,
+    hold: typeof flags.hold === "string" ? JSON.parse(fs.readFileSync(path.resolve(flags.hold), "utf8")) : null,
     counts: {},
     estimates: {},
     failures: [],
@@ -898,7 +907,7 @@ async function main() {
     checker: [],
     usage: {},
     count(locale, type) {
-      return ((this.counts[locale] ??= {})[type] ??= { total: 0, held: 0, copied: 0, written: 0, repaired: 0, revised: 0, paragraphs: 0, lines: 0, fellBack: 0, skipped: 0, failed: 0 });
+      return ((this.counts[locale] ??= {})[type] ??= { total: 0, held: 0, kept: 0, copied: 0, written: 0, repaired: 0, revised: 0, paragraphs: 0, lines: 0, fellBack: 0, skipped: 0, failed: 0 });
     },
     estimate(locale, type, { prefix, tail, english, units = 1, echoed = "" }) {
       const row = ((this.estimates[locale] ??= {})[type] ??= { calls: 0, items: 0, words: 0, prefixTokens: approxTokens(SYSTEM + prefix), tailTokens: 0, textTokens: 0 });
@@ -979,10 +988,11 @@ function report(summary, file) {
     const rank = (type) => (order.indexOf(type) === -1 ? -1 : order.indexOf(type));
     for (const [type, c] of Object.entries(types).sort(([a], [b]) => rank(a) - rank(b))) {
       const estimate = summary.estimates?.[locale]?.[type];
-      const todo = c.total - c.held - c.copied - c.written - c.skipped - c.failed;
+      const todo = c.total - c.held - c.kept - c.copied - c.written - c.skipped - c.failed;
       lines.push(
         `  ${locale.padEnd(6)} ${type.padEnd(30)} total ${String(c.total).padStart(5)}  held ${String(c.held).padStart(5)}  ` +
           (c.copied ? `copied ${String(c.copied).padStart(5)}  ` : "") +
+          (c.kept ? `kept for an open PR ${String(c.kept).padStart(5)}  ` : "") +
           (summary.dryRun ? `to translate ${String(estimate?.items ?? 0).padStart(5)}` : `written ${String(c.written).padStart(5)}  failed ${String(c.failed).padStart(4)}`) +
           (c.repaired ? `  (${c.repaired} written after code repair)` : "") +
           (c.skipped ? `  empty in English ${c.skipped}` : "") +

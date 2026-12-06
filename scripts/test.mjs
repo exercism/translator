@@ -25,7 +25,7 @@ import { fileTail, fixedPrefix } from "./lib/prompt.mjs";
 import { unfence } from "./lib/deepseek.mjs";
 import { catchUpRepo, catchUpTitle, isCatchUpIssue, parseCatchUpIssue, parseIssue } from "./lib/issues.mjs";
 import { STARTED, hasStarted, nextWaiting, waiting } from "./lib/queue.mjs";
-import { scopeOf } from "./lib/issue-scope.mjs";
+import { holdFrom, scopeOf } from "./lib/issue-scope.mjs";
 import { OUTCOMES, attentionLabel, commitMessage, overCapLabel, issueNumber, issueOutcome, itemsWritten, pendingWrites, perLocaleCounts, transientFailure, untranslatedWords, validateArgs } from "./lib/issue-pass.mjs";
 
 let passed = 0;
@@ -864,6 +864,43 @@ await test("an issue from a track validates its metadata at the PR's commit and 
 
   // A website issue reads the website at the PR's own commit, so it needs no second checkout.
   assert.deepEqual(validateArgs({ issue: { source: "website", sha }, repo: website, website: null }), [`--source-repo=${website}`, `--source-ref=${sha}`]);
+});
+
+// exercism/i18n fb8056e translated exercism/website#13380's new English, and 40
+// minutes later the catch-up (409151a) translated main's older English over it.
+await test("a translation made for an open PR is kept by a pass over main, and retranslated once the PR is gone", async () => {
+  const head = () => sh("git", ["rev-parse", "HEAD"], { cwd: website }).out.trim();
+  const backend = () => JSON.parse(fs.readFileSync(path.join(I18N_ROOT, "locales/hu/website/backend.json"), "utf8")).nav;
+  const base = head();
+  sh("git", ["update-ref", "refs/remotes/origin/main", base], { cwd: website });
+  assert.equal(translate(["website", "hu", `--repo=${website}`, "--type=website-backend"]).status, 0);
+
+  repo("website", { "config/locales/en.yml": 'en:\n  nav:\n    tracks: "Tracks for you"\n    greeting: "Hello %{name}"\n    farewell: "Bye %{name}"\n  slots:\n    one: "1 slot"\n    other: "%{count} slots"\n' });
+  const sha = head();
+  const scope = await scopeOf(lib, { source: "website", repo: website, sha });
+  assert.deepEqual(scope.units, ["nav.tracks"]);
+  const scopeFile = path.join(TMP, "pr.scope.json");
+  fs.writeFileSync(scopeFile, JSON.stringify({ paths: scope.paths, units: scope.units }));
+  assert.equal(translate(["website", "hu", `--repo=${website}`, `--ref=${sha}`, `--scope=${scopeFile}`]).status, 0);
+  assert.equal(backend().tracks, "HU Tracks for you");
+
+  const hold = holdFrom([scope, { hashes: { "nav.tracks": "other", "nav.greeting": "another" } }]);
+  assert.deepEqual(hold, { "nav.tracks": [scope.hashes["nav.tracks"], "other"], "nav.greeting": ["another"] });
+  const holdFile = path.join(TMP, "hold.json");
+  fs.writeFileSync(holdFile, JSON.stringify(hold));
+
+  const kept = translate(["website", "hu", `--repo=${website}`, `--ref=${base}`, "--type=website-backend", `--hold=${holdFile}`]);
+  assert.equal(kept.status, 0, kept.out);
+  const row = summaryOf(kept.out).counts.hu["website-backend"];
+  assert.deepEqual([row.kept, row.written], [1, 0]);
+  assert.equal(backend().tracks, "HU Tracks for you");
+
+  // A hold for some other English keeps nothing: the stamp has to match.
+  fs.writeFileSync(holdFile, JSON.stringify({ "nav.tracks": ["0000000000000000000000000000000000000000"] }));
+  const gone = translate(["website", "hu", `--repo=${website}`, `--ref=${base}`, "--type=website-backend", `--hold=${holdFile}`]);
+  assert.equal(gone.status, 0, gone.out);
+  assert.deepEqual([summaryOf(gone.out).counts.hu["website-backend"].kept, summaryOf(gone.out).counts.hu["website-backend"].written], [0, 1]);
+  assert.equal(backend().tracks, "HU Tracks");
 });
 
 await test("check-routes passes", () => {
