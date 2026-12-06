@@ -15,6 +15,9 @@
 //   units   catalog units (the website's two catalogs, or this repo's metadata
 //           catalog) whose English differs between the two, found by building
 //           the English at both commits with the i18n repo's own builders.
+//   hashes  for each of those units, the hash of its English at `ref`, which
+//           is the stamp a translation of this PR carries. scripts/catch-up.mjs
+//           uses it to recognise a translation made for an open PR.
 //
 // The English is read at the PR's merge ref (`refs/pull/<n>/merge`, fetched by
 // scripts/source-checkout.mjs) and compared with its first parent, which is
@@ -67,7 +70,7 @@ export async function scopeOf(lib, { source, repo, sha, pr = null }) {
   // (which exercises are `wip`) is outside the kind's sparse prefixes.
   const [headEntries, read] = [lib.git.lsTree(repo, ref), lib.git.refReader(repo, ref).readMany];
   if (kindId === "track" && !lib.sourceRepos.isActiveTrack(headEntries, read)) {
-    return { base, ref, paths: [], units: [], inactive: true };
+    return { base, ref, paths: [], units: [], hashes: {}, inactive: true };
   }
   const [baseEntries, baseRead] = [lib.git.lsTree(repo, base), lib.git.refReader(repo, base).readMany];
   // A PR that makes a track active puts the whole track on the website, and the
@@ -87,11 +90,38 @@ export async function scopeOf(lib, { source, repo, sha, pr = null }) {
   };
   const [englishBefore, englishAfter] = [activates ? {} : await englishAt(base), await englishAt(ref)];
   const units = [];
+  const hashes = {};
   for (const [kind, catalog] of Object.entries(englishAfter)) {
     const old = englishBefore[kind] ?? {};
     for (const unit of lib.catalogs.englishUnits(kind, catalog).values()) {
-      if (unit.keys.some((key) => catalog[key] !== old[key])) units.push(unit.id);
+      if (!unit.keys.some((key) => catalog[key] !== old[key])) continue;
+      units.push(unit.id);
+      hashes[unit.id] = lib.catalogs.unitHash(unit);
     }
   }
-  return { base, ref, paths, units, inactive: false };
+  return { base, ref, paths, units, hashes, inactive: false };
+}
+
+/**
+ * What scripts/catch-up.mjs must leave alone on a repo's main, from the
+ * scopeOf() of each open PR labelled `ready-to-translate`: every catalog unit
+ * one of them changes, with the hash of that PR's English for it.
+ *
+ * A PR's translation is pushed to i18n main before the PR merges, so main's
+ * English is older and the unit counts as stale there. If the catch-up
+ * retranslated it, the PR's translation would be lost and its completeness
+ * check would fail. The PR's own run stamped the unit with its English's hash,
+ * so a stale stamp found in this list marks a translation made for an open PR.
+ * Once the PR merges, main's English matches the stamp. If it closes unmerged,
+ * the next catch-up no longer lists it and translates main's English again.
+ *
+ * Returns `{ "<unit id>": ["<hash>", ...] }`, which is the file
+ * scripts/translate.mjs takes as `--hold`. Pure.
+ */
+export function holdFrom(scopes) {
+  const hold = {};
+  for (const { hashes } of scopes) {
+    for (const [unit, hash] of Object.entries(hashes)) (hold[unit] ??= []).push(hash);
+  }
+  return hold;
 }

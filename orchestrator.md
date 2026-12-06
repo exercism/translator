@@ -327,6 +327,12 @@ hour it asks `exercism/i18n`'s `scripts/sweep.mjs` what is missing on every acti
 repo's `main`, translates it with `scripts/translate.mjs`, checks it, and pushes one commit per
 repo to `../i18n` `main`. `scripts/catch-up.mjs` has the details. Nothing waits for a session.
 
+If an open PR labelled `ready-to-translate` changes a key, the catch-up leaves that key's
+translation alone. The PR's own run has already pushed a translation of its new English, and
+main's older English would otherwise replace it and turn the PR's completeness check red. Once
+the PR merges, main's English matches. If it closes unmerged, the next hour translates main's
+English again.
+
 What it cannot finish comes to you as an issue. A repo that fails in a way another run would
 repeat (items the checker rejected on every attempt, checker errors, the word cap) gets one
 issue in `exercism/i18n`, `Catch up exercism/<name>`, labelled `catch-up` and
@@ -336,8 +342,9 @@ that repo, so nothing is paid for twice. What did translate was pushed already. 
 the word cap waits for Jeremy's yes, as a queue issue does.
 
 `exercism/i18n`'s daily `sweep.yml` still writes one issue labelled `sweep`, rewritten in place.
-After the catch-up, it lists only what the catch-up could not translate, so a gap that sits
-there for more than a day is one of the two cases above. Do not close it: an open issue with a
+After the catch-up, it lists only what the catch-up could not translate and the keys it is
+leaving for open PRs, so a gap that sits there for more than a day is one of the two cases
+above, or a labelled PR that has stayed open. Do not close it: an open issue with a
 recent date is how anyone can see the sweep is still running. Inactive tracks are out of scope
 for both: they are not gated, and nobody can reach their pages.
 

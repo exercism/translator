@@ -44,6 +44,10 @@
     "`catch_up_label` marks the issue scripts/catch-up.mjs opens for a source repo",
     "whose `main` it could not finish. It carries `attention_label` too, and never",
     "`issue_label`, so the queue's workflows leave it alone.",
+    "`ready_label` is the label a maintainer adds to a source PR to queue its",
+    "translation. scripts/catch-up.mjs lists the open PRs that carry it, and leaves",
+    "their translations alone until they merge or close (its name is also written",
+    "in exercism/i18n's source-queue.yml).",
     "",
     "issue_word_cap: an issue with more untranslated English than this many words",
     "(per locale) waits for iHiD instead of running on its own.",
@@ -78,6 +82,7 @@
     "over_cap_label": "over-cap",
     "inactive_label": "inactive-track",
     "catch_up_label": "catch-up",
+    "ready_label": "ready-to-translate",
     "track_topic": "exercism-track",
     "singletons": ["website", "docs", "blog", "website-copy", "problem-specifications"]
   },

@@ -17,8 +17,18 @@
 # ## What is trusted
 #
 # Nothing from outside this repo is read except the list of track repos, which
-# GitHub's search returns, and the source repos' English, which is what every
+# GitHub's search returns, the numbers of each source repo's open PRs labelled
+# `ready-to-translate`, and the source repos' English, which is what every
 # translation run reads. There is no payload and no issue.
+#
+# ## Open PRs
+#
+# A PR's translation is pushed to exercism/i18n main as soon as the PR is
+# labelled, before the PR merges. Until it merges, main's English is older, so
+# the sweep reports those keys as stale. scripts/catch-up.mjs leaves a stale key
+# alone when its stamp matches the English of an open, labelled PR, so the PR's
+# completeness check stays green. Once the PR merges, main's English matches.
+# If it closes unmerged, the next run translates main's English again.
 #
 # ## Concurrency
 #
@@ -55,6 +65,9 @@
 #                                  write, for the push and the catch-up
 #                                  issues. So the commits and the issues are
 #                                  by `exercism-i18n[bot]`.
+#   SOURCE_READ_TOKEN              this workflow's own token, to list the source
+#                                  repos' open PRs, because the app token above
+#                                  is limited to exercism/i18n.
 #
 # An installation token lasts an hour. It is minted after the sweep, just
 # before translating, and a run whose translating took longer than that would
@@ -160,6 +173,7 @@ jobs:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           EXERCISM_I18N_PUSH_TOKEN: ${{ steps.app-token.outputs.token }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          SOURCE_READ_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry-run }}
         run: |
           set -euo pipefail

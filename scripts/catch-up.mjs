@@ -29,10 +29,16 @@
 //              skipped: nobody can reach their pages.
 //   per repo   with anything outstanding, one at a time:
 //     fetch      scripts/source-checkout.mjs, pinned to that repo's main sha
+//     hold       list the repo's open PRs labelled `ready-to-translate`, fetch
+//                each, and note the catalog units it changes with the hash of
+//                its English (holdFrom in scripts/lib/issue-scope.mjs). A
+//                locale whose stamp matches holds that PR's translation, so the
+//                unit is left alone even though main's English differs
 //     cap        a dry run gives the untranslated word count per locale; above
 //                config.json's `issue_word_cap` the repo is left for iHiD
-//     translate  scripts/translate.mjs for the locales with gaps. It only ever
-//                writes what is absent, so it never overwrites a correction
+//     translate  scripts/translate.mjs for the locales with gaps, with the
+//                held units as `--hold`. It only ever writes what is absent or
+//                stale, so it never overwrites a correction
 //     check      the i18n repo's validate.mjs for each locale it wrote to, then
 //                build-index.mjs --check and no-deletions.mjs over the commit
 //     push       one commit per repo to i18n `main`, rebasing and retrying a
@@ -76,6 +82,7 @@ import { i18n } from "./lib/i18n.mjs";
 import { i18nGit, runUrl, scrub, websiteEnglish } from "./lib/i18n-push.mjs";
 import { attentionLabel, itemsWritten, pendingWrites, perLocaleCounts, untranslatedWords } from "./lib/issue-pass.mjs";
 import { catchUpRepo, catchUpTitle } from "./lib/issues.mjs";
+import { holdFrom, scopeOf } from "./lib/issue-scope.mjs";
 import { SOURCES } from "./lib/routes.mjs";
 
 const { flags } = parseArgs(process.argv.slice(2));
@@ -90,8 +97,8 @@ function node(args, options = {}) {
   return spawnSync(process.execPath, args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, ...options });
 }
 
-function gh(args) {
-  const result = spawnSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+function gh(args, env = {}) {
+  const result = spawnSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...env } });
   return { ok: result.status === 0, out: result.stdout ?? "", error: scrub(result.stderr ?? "").trim().split("\n")[0] };
 }
 
@@ -199,6 +206,45 @@ function sourceOf(entry) {
   return { source: entry.kind, name, positional: [entry.kind] };
 }
 
+/**
+ * The catalog units that open PRs labelled `ready-to-translate` have changed,
+ * for scripts/translate.mjs's `--hold`, and the PRs' numbers. A repo with no
+ * catalog has nothing to hold, so GitHub is not asked.
+ *
+ * The PRs are listed with SOURCE_READ_TOKEN when it is set, because the push
+ * token is limited to exercism/i18n. A failed listing or fetch is transient: the
+ * repo is skipped this hour, since translating it blind could overwrite a PR's
+ * translation.
+ */
+async function holdForOpenPrs({ source, name, repo, entry }) {
+  const kind = SOURCES[source].kind;
+  if (kind !== "website" && !lib.metadata.METADATA_REPO_KINDS.includes(kind)) return { file: null, pulls: [] };
+  const token = process.env.SOURCE_READ_TOKEN ? { GH_TOKEN: process.env.SOURCE_READ_TOKEN } : {};
+  const listed = gh(["pr", "list", "--repo", entry.repo, "--state", "open", "--label", GITHUB.ready_label, "--limit", "200", "--json", "number"], token);
+  if (!listed.ok) throw Object.assign(new Failure(`could not list ${entry.repo}'s open PRs: ${listed.error}`), { transient: true });
+
+  // Each PR is read straight after its fetch, because the next fetch prunes
+  // the refs this one made, the merge ref that scopeOf() reads included.
+  const pulls = [];
+  const scopes = [];
+  for (const { number } of JSON.parse(listed.out)) {
+    const fetched = node([path.join(ROOT, "scripts", "source-checkout.mjs"), name, `--pr=${number}`]);
+    if (fetched.status !== 0) throw Object.assign(new Failure(`could not fetch ${entry.repo}#${number}: ${fetched.stderr.trim().split("\n").pop()}`), { transient: true });
+    const sha = lib.git.git(["rev-parse", `refs/remotes/origin/pr/${number}`], repo).trim();
+    pulls.push({ pr: number, sha });
+    scopes.push(await scopeOf(lib, { source, repo, sha, pr: number }));
+  }
+  if (pulls.length === 0) return { file: null, pulls };
+  const file = path.join(RUNS, `catch-up.${name}.hold.json`);
+  fs.writeFileSync(file, JSON.stringify(holdFrom(scopes)));
+  return { file, pulls };
+}
+
+/** Units the dry run left alone for an open PR, across every locale. */
+function keptForPrs(summary) {
+  return Object.values(summary?.counts ?? {}).flatMap((types) => Object.values(types)).reduce((sum, row) => sum + (row.kept ?? 0), 0);
+}
+
 function translate({ positional, locales, repo, sha, extra = [] }) {
   const args = [path.join(ROOT, "scripts", "translate.mjs"), ...positional, locales.join(","), `--repo=${repo}`, `--ref=${sha}`, ...extra];
   const result = node(args, { stdio: ["ignore", "pipe", "inherit"] });
@@ -223,7 +269,7 @@ function validate({ source, repo, sha, locales }) {
 }
 
 /** Catch one repo up. Returns what happened, for the report. */
-function catchUp(entry) {
+async function catchUp(entry) {
   const { source, name, positional } = sourceOf(entry);
   const gaps = Object.entries(entry.locales).filter(([, row]) => row.outstanding > 0).map(([locale]) => locale);
   const row = { repo: entry.repo, locales: gaps, source };
@@ -234,14 +280,20 @@ function catchUp(entry) {
   const sha = lib.git.git(["rev-parse", lib.sourceRepos.defaultRef(repo)], repo).trim();
   row.sha = sha;
 
-  const dry = translate({ positional, locales: gaps, repo, sha, extra: ["--dry-run"] });
+  const hold = await holdForOpenPrs({ source, name, repo, entry });
+  const holdArgs = hold.file ? [`--hold=${hold.file}`] : [];
+  const dry = translate({ positional, locales: gaps, repo, sha, extra: ["--dry-run", ...holdArgs] });
   const words = untranslatedWords(dry);
   const cap = config().issue_word_cap;
-  if (pendingWrites(dry) === 0) return { ...row, outcome: "nothing", detail: "the sweep counted gaps that translate.mjs has nothing to write for" };
+  const kept = keptForPrs(dry);
+  if (pendingWrites(dry) === 0) {
+    const why = kept > 0 ? `${kept} stale unit(s) hold translations made for open PRs (${hold.pulls.map((one) => `#${one.pr}`).join(", ")}), and are left until those PRs merge or close` : "the sweep counted gaps that translate.mjs has nothing to write for";
+    return { ...row, outcome: "nothing", detail: why };
+  }
   if (words > cap) return { ...row, outcome: "over-cap", detail: `${words} untranslated word(s) in one locale, against a cap of ${cap}` };
   if (DRY_RUN) return { ...row, outcome: "dry-run", detail: `${pendingWrites(dry)} item(s) to write, ${words} word(s) per locale at most` };
 
-  const real = translate({ positional, locales: gaps, repo, sha });
+  const real = translate({ positional, locales: gaps, repo, sha, extra: holdArgs });
   const counts = perLocaleCounts(real);
   const failures = real.failures ?? [];
   row.failures = failures;
@@ -344,7 +396,7 @@ try {
     }
     let row;
     try {
-      row = catchUp(entry);
+      row = await catchUp(entry);
     } catch (error) {
       i18nRepo.discardTranslations();
       row = { repo: entry.repo, locales: [], outcome: "error", transient: error instanceof Failure && error.transient === true, detail: scrub(error.message).slice(0, 500) };
