@@ -37,7 +37,7 @@ it up. The script returns counts and a list of failures with paths. `global/pass
 explains the reasoning.
 
 There is only one mode, "translate if absent", because of how `i18n` stores translations
-(next section). The commands are small: each starts the script in the background and reads
+(next section). The commands are small: each runs the script in the foreground and reads
 its summary. They are split by where the English comes from:
 
 ```
@@ -148,5 +148,5 @@ details.
 Rows are only ever added. A pass appends agreed rows and never overwrites or deletes an
 existing one. `languages/<lang>/glossary-notes.md`, the language's append-only decision log,
 records which rows are protected. An agreed change is finished once it has been committed,
-pushed (the pinned forum post links to the file on GitHub) and announced as a reply on that
+merged (the pinned forum post links to the file on GitHub) and announced as a reply on that
 language's pinned glossary topic.

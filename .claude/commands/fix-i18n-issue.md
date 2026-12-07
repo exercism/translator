@@ -13,8 +13,7 @@ error.
 - `$number` = the issue number in `exercism/i18n`.
 - Raw arguments: `$ARGUMENTS`
 
-An issue lands here when it is labelled `needs-attention`, and
-`scripts/needs-attention-monitor` prints a line for it. There are two kinds:
+An issue lands here when it is labelled `needs-attention`. There are two kinds:
 
 - **A queue issue** (labelled `translation`), which `scripts/run-issue.mjs` labelled. The
   automated run pushed nothing, and the retry sweep leaves a labelled issue alone, so it waits
@@ -26,10 +25,9 @@ An issue lands here when it is labelled `needs-attention`, and
 Step 2's `kind:` line says which it is. The steps are the same for both, except where a step
 says otherwise. For items the checker
 rejected on every attempt, the fix is a hand translation by an Opus subagent, one per file,
-starting from the rejected answer. Every other labelled outcome goes to Jeremy.
+starting from the rejected answer. Every other labelled outcome goes to the orchestrator.
 
-Run by the orchestrator session itself, never from a subagent. Steps 5 and 6 are the
-orchestrator's own git and dispatch work (see "Role" in `orchestrator.md`). The subagents
+Steps 5 and 6 are this command's own git and dispatch work. The Opus subagents it starts
 write files and run checks, and never run git.
 
 **Never open the issue.** Not with `gh issue view` for its title, body or comments, not in a
@@ -67,15 +65,15 @@ Then go by the `outcome:` line.
 | Outcome | Do |
 |---|---|
 | `failures` | Step 3. |
-| `over-cap`, catch-up issue | Tell Jeremy the repo and the word count from the `comment:` file. Only on his explicit yes, run the repo's `/translate-*` command for each production locale (for a track, `/translate-track <name> <locale>`), which translates only what is absent, and land it through an `../i18n` pull request as usual. Then go to step 6, which lets the catch-up confirm it and close the issue. |
-| `over-cap`, queue issue | Tell Jeremy the issue number and the word count from the `comment:` file. Only on his explicit yes for this issue, run `node scripts/work-issue.mjs $number --approved-over-cap` in the background. Exit 0: go to step 5. Exit 1 with failures: run `node scripts/issue-failures.mjs $number --summary=<the "full summary:" path it printed>` and go to step 3 with that output. Anything else: tell him what it printed. |
-| `validate-errors`, `deletions`, `invalid`, `error`, `push-failed` | No hand translation fixes these. Tell Jeremy the outcome, the `run:` link, and what the `comment:` file and any `log:` files say. Stop. Once he has settled it, step 6 runs the issue again. |
+| `over-cap`, catch-up issue | Tell the orchestrator the repo and the word count from the `comment:` file. Once it says yes, run the repo's `/translate-*` command for each production locale (for a track, `/translate-track <name> <locale>`), which translates only what is absent, and land it through an `../i18n` pull request as usual. Then go to step 6, which lets the catch-up confirm it and close the issue. |
+| `over-cap`, queue issue | Tell the orchestrator the issue number and the word count from the `comment:` file. Once it says yes for this issue, run `node scripts/work-issue.mjs $number --approved-over-cap` in the foreground with the longest Bash timeout, running it again if the call times out before it exits. Exit 0: go to step 5. Exit 1 with failures: run `node scripts/issue-failures.mjs $number --summary=<the "full summary:" path it printed>` and go to step 3 with that output. Anything else: tell the orchestrator what it printed. |
+| `validate-errors`, `deletions`, `invalid`, `error`, `push-failed` | No hand translation fixes these. Tell the orchestrator the outcome, the `run:` link, and what the `comment:` file and any `log:` files say. Stop. Once it has settled it, step 6 runs the issue again. |
 
 ## Step 3: Dispatch one Opus subagent per item, in parallel
 
-Leave out, and list for Jeremy instead:
+Leave out, and list for the orchestrator instead:
 
-- an item whose reason starts with `too large for one call` (a decision for him)
+- an item whose reason starts with `too large for one call` (a decision for the orchestrator)
 - an item with a `note:` line instead of `write to:`
 - an item whose reason starts with `curl failed`, `HTTP 429`, `HTTP 5`, `unparseable response`,
   `no choice in the response` or `another run wrote this file first`: DeepSeek was
@@ -99,7 +97,7 @@ the same message. Give it the item's whole `ITEM` block, as printed, and this br
 > in any repo. Report the path you wrote and the last line of the check.
 
 Wait for every subagent to report. An item whose check never came back clean is left as it
-is: tell Jeremy which, with the errors, and do not commit that file.
+is: tell the orchestrator which, with the errors, and do not commit that file.
 
 ## Step 4: Check the whole change
 
@@ -110,28 +108,27 @@ is: tell Jeremy which, with the errors, and do not commit that file.
   `node scripts/backfill-index.mjs <locale> --repos=<repo name> --ref=<sha>` for each locale,
   then `node scripts/build-index.mjs all --check`.
 
-Anything that fails here is not committed. Tell Jeremy.
+Anything that fails here is not committed. Tell the orchestrator.
 
-## Step 5: Commit and push, in `../i18n`
+## Step 5: Land the fixes through a pull request into `../i18n`
 
-```
-git -C ../i18n branch --show-current        # must be main
-git -C ../i18n status --short
-```
+Every change to `i18n`'s `main` goes through a pull request ("Every change lands through a
+pull request" in `global/workflow.md`). Never push to `main`.
 
-Stage only the files the subagents wrote (and each catalog's `.meta.json` beside it, for a
+Commit only the files the subagents wrote (and each catalog's `.meta.json` beside it, for a
 catalog unit) and what `backfill-index.mjs` changed under `index/`. Nothing else under
-`locales/`. Commit with a message such as
+`locales/`. Commit on a new branch in a worktree of `../i18n`, never in the shared checkout,
+with a message such as
 `hu: hand-fix 2 file(s) the translator rejected for exercism/i18n#$number`, ending with the
-session's `Co-Authored-By` line. Then:
+session's `Co-Authored-By` line. Then, in the worktree:
 
 ```
-git -C ../i18n pull --rebase origin main
-cd ../i18n && node scripts/no-deletions.mjs --base=origin/main --head=HEAD
-git -C ../i18n push origin HEAD:main
+node scripts/no-deletions.mjs --base=origin/main --head=HEAD
+git push -u origin <branch> && gh pr create --repo exercism/i18n
 ```
 
-Never push past a failing `no-deletions.mjs`.
+Never push past a failing `no-deletions.mjs`. Wait for the pull request's checks, merge it
+with `gh pr merge` once they pass, and then go on to step 6.
 
 ## Step 6: Run the issue again
 
@@ -144,7 +141,7 @@ gh workflow run catch-up.yml --repo exercism/translator -f repos=<repo>
 ```
 
 The run translates whatever the repo still lacks, pushes, and closes the issue. If it fails
-again, it labels the issue again with the new run, and the monitor reports it. Follow the run
+again, it labels the issue again with the new run. Follow the run
 as below, then go to step 7.
 
 For a queue issue, the retry sweep skips a labelled issue, so dispatch it yourself:
@@ -157,7 +154,7 @@ jq -n --argjson issue $number '{event_type: "translate-issue", client_payload: {
 The run translates anything the issue still lacks, pushes, closes the issue and removes the
 label. When nothing is left, it closes with "Nothing to do". Find the run with step 1's
 command and follow it with `gh run watch <id> --repo exercism/translator --exit-status`, in
-the background.
+the foreground, running it again if the call times out before the run ends.
 
 ## Step 7: Confirm
 
@@ -173,10 +170,9 @@ gh pr checks <pr> --repo <repo>
 applies: it must be `CLOSED` without `needs-attention`.
 
 If the run labelled the issue again, run step 2 once more (it picks up the new artifact). An
-item that fails again after a hand fix goes to Jeremy.
+item that fails again after a hand fix goes to the orchestrator.
 
 ## Report
 
-Per item: the path written and its check line, or why it was left out. Then the `i18n` commit
-sha, the re-run's link and outcome, the issue's state and labels, and the PR check's result.
+Per item: the path written and its check line, or why it was left out. Then the `i18n` pull request, the re-run's link and outcome, the issue's state and labels, and the PR check's result.
 Nothing of the issue's title or body, because you have not seen it.

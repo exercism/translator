@@ -86,9 +86,9 @@ posting it twice.
 ./scripts/post-glossary-reply $lang <body-file>
 ```
 
-The glossary change must already be **pushed to GitHub**, not merely saved or committed, or
-the reply links at a file still showing the old terms. Ask the orchestrator to confirm the
-push landed before you post.
+The glossary change must already be **merged into `main` on GitHub**, not merely saved or
+committed, or the reply links at a file still showing the old terms. Ask the orchestrator to
+confirm the merge before you post.
 
 ## Step 6: Report
 

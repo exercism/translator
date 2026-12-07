@@ -66,8 +66,9 @@ It runs `translate.mjs track <track> <locale>` for every track checkout in `.sou
 at a time. A slot starts the next track as soon as its last one finishes, so the slow tracks
 do not hold the rest up. It prints a line per track and lists the tracks that need another
 run. Running it again picks those up. A lock file stops a second run for the same locale
-while one is going. The whole run takes longer than a shell call's time limit, so start it
-in the background and wait for it to finish.
+while one is going. The whole run takes longer than a shell call's time limit, so the worker
+that owns the job runs it in the foreground with the longest Bash timeout, and runs it again
+each time a call times out, until it exits on its own and lists no tracks needing another run.
 
 Start with a dry run, which costs nothing and prints item counts and token estimates:
 

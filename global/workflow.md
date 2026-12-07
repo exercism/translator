@@ -315,8 +315,8 @@ speakers have read and corrected.
 
 **Every glossary or guide term change is followed by a hand fix of the existing
 translations.** Once the change is merged, the orchestrator dispatches Opus subagents to
-correct every translated example of the old form in `../i18n`. Nobody asks iHiD first, and
-no change is left forward-only. A whole-language re-run (`all` mode) still does not exist.
+correct every translated example of the old form in `../i18n`. No change is left
+forward-only. A whole-language re-run (`all` mode) still does not exist.
 
 The one exception is a term whose glossary row records another native speaker's decision
 that is still under discussion on the forum. Its existing translations stay unchanged until
@@ -341,7 +341,7 @@ The orchestrator works through these steps:
    and `node scripts/no-deletions.mjs`, and both must come back clean for its files ("Checking
    a hand edit" above has the per-file checks). It runs no git.
 4. **Land the change.** The orchestrator commits the `../i18n` changes on a branch, opens a
-   pull request into `main`, merges it once its checks are green, and reports to iHiD how many
+   pull request into `main`, merges it once its checks are green, and reports how many
    occurrences were found and fixed, per term.
 
 Every edit overwrites a blob-keyed file, which is allowed ("A forum fix overwrites the file"
@@ -468,14 +468,14 @@ language, and the people who have to live with it are on the forum, so it has to
 Three steps, in order, none optional:
 
 1. **Commit.** The orchestrator commits the glossary, the decision log and any guide change
-   in this repo. If anything was written to a `languages/<family>/glossary.md`, every sibling
+   in this repo, through a pull request. If anything was written to a `languages/<family>/glossary.md`, every sibling
    locale is affected.
 2. **Push.** The pinned post **links to the glossary file on GitHub** rather than carrying
-   the table (`scripts/glossary-post-body` says why), so until the push lands the link still
-   shows the old terms and nothing has changed for anyone reading it.
+   the table (`scripts/glossary-post-body` says why), so until the pull request merges the
+   link still shows the old terms and nothing has changed for anyone reading it.
 3. **Reply on the pinned glossary topic.** Run `/announce-glossary-change <lang>`, which
    works out what is new from the language's decision log, drafts the reply, and posts it
-   once the operator has confirmed the body:
+   once the orchestrator has approved the body:
 
    ```bash
    ./scripts/post-glossary-reply <lang> <body-file>   # what that command ends up running
@@ -485,7 +485,7 @@ Three steps, in order, none optional:
    `languages/<lang>/tracking.json`. The **orchestrator** writes that field after the reply
    lands, never the pass itself.
 
-   Pushing alone is invisible: the pinned post body is a fixed pointer, so it does not change
+   Merging alone is invisible: the pinned post body is a fixed pointer, so it does not change
    when terms do, and no reviewer re-reads a 100-row table looking for a diff. The reply is
    what tells them a decision was made. Cover, briefly: each term added, corrected or
    promoted (quote the row), why, and any question left open. Note any correction made to a
@@ -495,10 +495,10 @@ Three steps, in order, none optional:
    For a family-file change, reply on **each** sibling locale's pinned topic, since the
    decision now binds all of them.
 
-**The reply body is confirmed by the operator before it is posted, always.** A forum post is
+**The orchestrator approves the reply body before it is posted, always.** A forum post is
 the one genuinely irreversible step in this repo: it notifies real people and cannot be
-quietly undone. Permission to commit and push does not extend to it. Draft the body, show it,
-wait. If the operator does not confirm, the change stays pushed and undeclared, and the pass
+quietly undone. Permission to commit and push does not extend to it. Draft the body and wait.
+If the orchestrator does not approve it, the change stays merged and undeclared, and the pass
 says so in its report.
 
 If a language has no `glossary.topic_id` (null or absent), say so in the report and stop at
@@ -509,8 +509,8 @@ step 2 rather than opening a new topic; the pinned topic is created by
 
 **Nothing invoked as a command or skill runs git.** Not `add`, `commit`, `push`, `pull`,
 `checkout`, `stash`, `branch`, or any worktree operation, in any repo. Write your files,
-leave them uncommitted, and list them in your report. The session a human is talking to
-does the committing.
+leave them uncommitted, and list them in your report. The orchestrator's land jobs do the
+committing.
 
 This is not about trust, it is about what a pass can know. Several runs can be in flight at
 once (a track in one locale, the website in another, a forum fix beside them), each one
@@ -529,8 +529,8 @@ certain it is doing the right thing:
 The orchestrator commits once, after everything has reported, with the whole change in
 view. That is also the only point at which a sensible commit message can be written.
 
-Two scripts here run a git command that changes anything, and a session, a command and a
-skill are none of them:
+Three scripts here run a git command that changes anything, and a command and a skill are
+none of them:
 
 - `scripts/source-checkout.mjs`, which only ever touches this repo's own gitignored
   `.source/`.
@@ -541,10 +541,12 @@ skill are none of them:
   runner with no agent in it: there is no orchestrator on a GitHub runner to hand the
   commit to, and an uncommitted translation on an ephemeral runner is a translation paid
   for and thrown away.
+- `scripts/catch-up.mjs`, which `.github/workflows/catch-up.yml` runs every hour. It
+  translates whatever English on an active source repo's `main` is still untranslated, and
+  pushes one commit per repo to `../i18n`, for the same reason.
 
-`/fix-i18n-issue` is run by the orchestrator session itself, never from a
-subagent, and its commit, push and dispatch steps are the orchestrator's own. The subagents it
-dispatches write files and never run git.
+`/fix-i18n-issue` runs its own git and dispatch steps, and lands its fixes through an
+`../i18n` pull request. The subagents it starts write files and never run git.
 
 No script runs git in a sibling SOURCE checkout: those are shared with live sessions, and
 English is read from them as objects at a ref, never by checking anything out.

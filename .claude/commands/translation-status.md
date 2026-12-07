@@ -30,7 +30,7 @@ node scripts/translate.mjs website-copy $locale --dry-run
 ```
 
 Tracks are not listed anywhere in this repo, on purpose (the website's database is the
-authority on which tracks exist). For each track Jeremy names, or each directory under
+authority on which tracks exist). For each track named in the request, or each directory under
 `.source/` that is a track:
 
 ```
