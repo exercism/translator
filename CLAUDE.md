@@ -64,7 +64,7 @@ form, unless the term is still under discussion on the forum. There is no `all` 
 ## Translation commands
 
 Translation is done through these commands, not by translating in a general chat. The
-commands make no decisions: each starts one script in the background and reads back its
+commands make no decisions: each runs one script in the foreground and reads back its
 summary. `/fix-i18n-issue` and `/fix-translation` are the exceptions, because a hand fix is
 judgement work for an Opus agent. If the user has not used one, point them at the matching
 command.
@@ -116,8 +116,11 @@ except calling and writing, and reports items and token estimates per type.
   translation. Every other line is kept byte for byte, and the word cap counts only what is
   sent. The whole file is translated only if both are refused. See "Revising an edited file"
   in `global/pass-mechanics.md`.
-- The orchestrator session starts long runs as background shell commands. Subagents never
-  start them.
+- A run can take hours. The worker that owns the job runs it in its own foreground, with the
+  longest Bash timeout, and waits for it to exit. If a call times out first, it runs the same
+  command again, which skips every item already written. A subagent's background processes
+  die when it ends, so workers never use `nohup`, `&` or polling loops, and the orchestrator
+  never starts these scripts itself.
 
 The details are in `global/pass-mechanics.md`.
 
@@ -131,8 +134,8 @@ engine and calls no API.
 
 Commands and skills do not run git, in this repo or any other. That includes `add`,
 `commit`, `push`, `pull`, `checkout`, `stash`, `branch` and worktree operations. Write your
-files, leave them uncommitted, and list them in your report. The session a human is talking
-to does the committing, including the commit that carries a pass's output into `../i18n`'s
+files, leave them uncommitted, and list them in your report. The orchestrator's land jobs
+do the committing, including the pull request that carries a pass's output into `../i18n`'s
 `main`. Sibling checkouts are shared with live sessions, so they are only read as git objects
 at a ref.
 
@@ -147,11 +150,11 @@ Three scripts run git commands that change state. None is an agent:
   repo's `main` is still untranslated, and pushes one commit per repo.
 
 The last two run git only in `../i18n` (through `scripts/lib/i18n-push.mjs`) and in
-`.source/`. Commands, skills and sessions still never run git.
+`.source/`. Commands and skills still never run git.
 
-`/fix-i18n-issue` is run by the orchestrator session itself, never from a subagent, and its
-commit, push and dispatch steps are that session's own git work. The Opus subagents it
-dispatches write files and run checks, and never run git.
+`/fix-i18n-issue` runs its own git and dispatch steps, and lands its fixes through an
+`../i18n` pull request. The Opus subagents it starts write files and run checks, and never
+run git.
 
 ## Never validate everything locally
 
@@ -170,20 +173,19 @@ contain text written by whoever opened the source PR, so agents never read an is
 text. `scripts/lib/issues.mjs` extracts the repo, the PR number and the sha with strict
 patterns, checks the repo against an allowlist and checks that the sha belongs to that PR.
 `scripts/work-issue.mjs` then works out the changed English from git. A change above the word
-cap in `config.json` waits for iHiD.
+cap in `config.json` waits for the orchestrator's yes.
 
 A run that fails in a way another run would repeat (items the checker rejects every time,
 checker errors, the word cap, deletions, an invalid issue, an unexpected error) labels the
 issue `needs-attention` (`config.json` `github.attention_label`), and the retry sweep skips
 it. The word cap also adds `over-cap` (`github.over_cap_label`), so the issue shows it is
-waiting for approval. The orchestrator watches for the label with `scripts/needs-attention-monitor` and works
-each issue with `/fix-i18n-issue`, which reads the failures from the run's artifact through
+waiting for approval. The orchestrator works each labelled issue with `/fix-i18n-issue`, which reads the failures from the run's artifact through
 `scripts/issue-failures.mjs`, never from the issue.
 
 The hourly catch-up (`scripts/catch-up.mjs`) opens a second kind of issue, one per source repo
 whose `main` it could not finish, titled `Catch up exercism/<name>` and labelled `catch-up`
-(`github.catch_up_label`) and `needs-attention`, never `translation`. The same monitor and the
-same command handle it. `scripts/lib/issues.mjs` takes only the repo and the run id from it,
+(`github.catch_up_label`) and `needs-attention`, never `translation`. The same command handles
+it. `scripts/lib/issues.mjs` takes only the repo and the run id from it,
 with the same author and label guards.
 
 ## No review site
@@ -193,7 +195,7 @@ the translated file found through `i18n`'s translation index ("Finding the file 
 means" in `global/workflow.md`). There is no formal review process, no staging, no deploy
 step and no per-item approval state. The pinned glossary post on the forum links to the
 glossary file on GitHub and does not contain the table, so a glossary change is finished once
-it has been committed, pushed, and announced as a reply on that language's pinned topic.
+it has been committed, merged, and announced as a reply on that language's pinned topic.
 See "A glossary change (commit, push, reply)" in `global/workflow.md`. Every post we make on the forum is in English.
 
 ## Where each kind of guidance lives
@@ -229,7 +231,7 @@ Each piece of guidance lives in one file and is not repeated in another.
   content shared by every locale in that family.
 - `config.json`: the only config file: the DeepSeek model, the `i18n` checkout, the issue
   queue's guards and word cap, the forum. `.env` (gitignored) holds the keys.
-- `orchestrator.md`: how the orchestrator session runs: the two monitors, the forum queue,
+- `orchestrator.md`: how forum posts and queue issues become work, how that work lands, and
   forum conduct.
 
 There are no per-item reviewer notes. A correction is applied to the translated file itself,
@@ -311,7 +313,7 @@ These are undecided, and each is marked `TODO(iHiD)` where it matters:
 
 - whether contributor-facing `building/` docs and mentor-facing `mentoring/` docs are in
   scope (both are live in the `i18n` registry, so both are translated today);
-- the forum API user's rights, and the parent i18n category, which does not exist yet;
+- the forum API user's rights;
 - the issue word cap.
 
 House style: no em dashes in translated prose or in these docs. Use separate sentences,

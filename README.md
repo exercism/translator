@@ -72,9 +72,9 @@ A failure that another run would repeat gets the `needs-attention` label instead
 sweep skips it: items the checker rejected on every attempt, checker errors, the word cap,
 deletions, an invalid issue, an unexpected error, or a push refused for permissions. The word
 cap also gets the `over-cap` label, so the issue shows it is waiting for approval. The
-orchestrator session watches for the label (`scripts/needs-attention-monitor`), and
-`/fix-i18n-issue` has an Opus subagent fix each rejected file by hand from the artifact. The
-orchestrator commits the fixes to `main` in `exercism/i18n` and dispatches the issue again,
+orchestrator works each labelled issue with `/fix-i18n-issue`, which has an Opus subagent fix
+each rejected file by hand from the artifact. The orchestrator lands the fixes in
+`exercism/i18n` through a pull request and dispatches the issue again,
 and that run translates whatever is left, closes the issue and removes the label.
 
 Closed issues are never worked. The source repo's queue closes an issue as "not planned" when

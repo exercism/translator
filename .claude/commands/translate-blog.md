@@ -41,8 +41,9 @@ changes nothing.
 
 ## Run
 
-This command must be run by the orchestrator session itself, **never from a subagent**: a
-worker's background process dies when the worker exits.
+The worker that owns this job runs every step itself, in its own foreground, and waits for
+each one to finish. A subagent's background processes die when it ends, so never use
+`run_in_background`, `nohup`, `&` or a polling loop.
 
 1. The free dry run, in the foreground. Print its `SUMMARY` block as it is.
 
@@ -52,14 +53,17 @@ worker's background process dies when the worker exits.
 
    If it exits non-zero, print what it said and stop. Do not try to fix it.
 
-2. The real run, **in the background** (`run_in_background`), exactly this and nothing added:
+2. The real run, in the foreground with the longest Bash timeout (600000 ms), exactly this and
+   nothing added:
 
    ```
    node scripts/translate.mjs blog $locale
    ```
 
-   It can run for hours. Do not poll it, do not tail it, and do not start a second one for the
-   same locale while it runs. You are notified when it exits.
+   It can run for hours. If the call times out before the script exits, run exactly the same
+   command again: every item already written is skipped, so each call carries on from where
+   the last one stopped. Repeat until the script exits on its own. Never start a second copy
+   for the same locale while one is running.
 
 3. When it exits, print its `SUMMARY` block as it is, from `SUMMARY` to the end.
 
