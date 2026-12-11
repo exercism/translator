@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# heart-post: like a forum post (POST /post_actions.json, post_action_type_id 2).
+# heart-post: like a forum post (POST /api/v2/forum/posts/<id>/like).
 #
 # Usage:
 #   ./scripts/heart-post <post_id>
@@ -8,14 +8,16 @@
 # Example:
 #   ./scripts/heart-post 4324
 #
-# This is the standing "heart the post" step in the Checking-posts triage flow
-# (orchestrator.md), pulled out into a script so credentials never need to be
-# sourced or handled inline in a session or subagent. Liking is idempotent on
-# Discourse's side (re-liking an already-liked post is a no-op, not an error),
-# but still space out requests when hearting in bulk.
+# This is the standing "like the post" step in the "Forum posts" flow
+# (orchestrator.md), pulled out into a script so the token never needs to be
+# sourced or handled inline in a session or subagent. A post's id is the `id`
+# of the post in ./scripts/read-forum-thread's output, which differs from its
+# number in the thread. Liking is idempotent on the forum's side (liking an
+# already-liked post changes nothing), and the forum refuses a like on
+# exercism-agent's own post.
 #
-# Reads credentials from the repo .env:
-#   FORUM_BASE, DISCOURSE_API_KEY, DISCOURSE_API_USERNAME
+# Reads the token from the repo .env: EXERCISM_FORUM_API_TOKEN (the forum's
+# address is config.json `forum.base`).
 #
 # Reads:   nothing in this repo.
 # Writes:  nothing in this repo (it likes a forum post). The caller is still
@@ -28,33 +30,15 @@ set -euo pipefail
 
 die() { echo "error: $*" >&2; exit 1; }
 
-command -v curl >/dev/null || die "curl is required"
-command -v jq   >/dev/null || die "jq is required"
-
 POST_ID="${1:-}"
 [ -n "$POST_ID" ] || die "usage: $(basename "$0") <post_id>"
+[[ "$POST_ID" =~ ^[0-9]+$ ]] || die "post id must be a number, got '$POST_ID'"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-# Shared forum response handling (forum_ok); see the header of that file.
+# Shared forum plumbing; see the header of that file.
 . "$ROOT/scripts/lib/forum-api.sh"
+forum_init
 
-if [ -f "$ROOT/.env" ]; then
-  set -a
-  # shellcheck disable=SC1091
-  . "$ROOT/.env"
-  set +a
-fi
-
-FORUM_BASE="${FORUM_BASE:-$(jq -r .forum.base "$ROOT/config.json")}"
-[ -n "${DISCOURSE_API_KEY:-}" ] || die "DISCOURSE_API_KEY is not set (check .env)"
-
-AUTH=(-H "Api-Key: ${DISCOURSE_API_KEY}" -H "Api-Username: ${DISCOURSE_API_USERNAME:-system}")
-
-resp="$(curl -sS -m 30 -X POST "$FORUM_BASE/post_actions.json" "${AUTH[@]}" \
-  -H "Content-Type: application/json" \
-  -w $'\n%{http_code}' \
-  -d "{\"id\": ${POST_ID}, \"post_action_type_id\": 2}")"
-
-forum_ok "hearting post $POST_ID" "$resp" >/dev/null
+forum_api "liking post $POST_ID" POST "/posts/${POST_ID}/like" >/dev/null || exit 1
 echo "hearted post $POST_ID"

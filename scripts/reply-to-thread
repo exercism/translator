@@ -1,29 +1,30 @@
 #!/usr/bin/env bash
 #
-# reply-to-thread: post a reply to any forum topic by topic_id.
+# reply-to-thread: post a reply to any forum thread by its id.
 #
 # Usage:
-#   ./scripts/reply-to-thread <topic_id> <body-file>
-#   ./scripts/reply-to-thread <topic_id> -            # body on stdin
+#   ./scripts/reply-to-thread <thread_id> <body-file>
+#   ./scripts/reply-to-thread <thread_id> -            # body on stdin
 #
 # Example:
 #   ./scripts/reply-to-thread 1109 /tmp/reply.md
 #
-# This is the general-purpose reply used by the "Checking posts" queue flow in
-# orchestrator.md, for the common case of replying on a review/content thread
-# that isn't the glossary's own pinned topic (that flow has its own script,
-# post-glossary-reply, because it also resolves the topic id from tracking.json).
-# This script takes the topic_id directly instead, since a review-thread reply
-# needs no repo-side lookup.
+# This is the general-purpose reply used by the "Forum posts" flow in
+# orchestrator.md, for replying on any thread that isn't the glossary's own
+# pinned thread (that flow has its own script, post-glossary-reply, because it
+# also resolves the thread id from tracking.json). This script takes the
+# thread id directly instead, since a reply on a reviewer's thread needs no
+# repo-side lookup. A thread's id is the number at the end of its URL
+# (https://exercism.org/forum/t/<slug>/<id>).
 #
 # IMPORTANT: posting to the forum is irreversible and notifies real people.
-# Never call this in a retry loop (see "Forum conduct" in orchestrator.md) --
-# on failure/timeout, GET the topic to check whether the post actually landed
-# before considering one deliberate retry. The body must already be the final,
-# confirmed text; this script does not gate that, it just posts.
+# Never call this in a retry loop (see "Forum conduct" in orchestrator.md).
+# On a failure or timeout, read the thread to check whether the post actually
+# landed before considering one deliberate retry. The body must already be the
+# final, confirmed text; this script does not gate that, it just posts.
 #
-# Reads credentials from the repo .env:
-#   DISCOURSE_API_KEY, DISCOURSE_API_USERNAME   (the forum's address is config.json `forum.base`)
+# Reads the token from the repo .env: EXERCISM_FORUM_API_TOKEN (the forum's
+# address is config.json `forum.base`). The post goes out as exercism-agent.
 #
 # Reads:   nothing in this repo.
 # Writes:  nothing in this repo (it posts to the forum). The caller is still
@@ -36,18 +37,17 @@ set -euo pipefail
 
 die() { echo "error: $*" >&2; exit 1; }
 
-command -v curl >/dev/null || die "curl is required"
-command -v jq   >/dev/null || die "jq is required"
-
-TOPIC_ID="${1:-}"
+THREAD_ID="${1:-}"
 BODY_FILE="${2:-}"
-[ -n "$TOPIC_ID" ] && [ -n "$BODY_FILE" ] ||
-  die "usage: $(basename "$0") <topic_id> <body-file|->"
+[ -n "$THREAD_ID" ] && [ -n "$BODY_FILE" ] ||
+  die "usage: $(basename "$0") <thread_id> <body-file|->"
+[[ "$THREAD_ID" =~ ^[0-9]+$ ]] || die "thread id must be a number, got '$THREAD_ID'"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-# Shared forum response handling (forum_ok); see the header of that file.
+# Shared forum plumbing; see the header of that file.
 . "$ROOT/scripts/lib/forum-api.sh"
+forum_init
 
 if [ "$BODY_FILE" = "-" ]; then
   BODY="$(cat)"
@@ -57,27 +57,6 @@ else
 fi
 [ -n "${BODY//[[:space:]]/}" ] || die "the reply body is empty"
 
-[ -f "$ROOT/.env" ] || die "no .env at $ROOT/.env (need DISCOURSE_API_KEY; see .env.example)"
-set -a
-# shellcheck disable=SC1091
-. "$ROOT/.env"
-set +a
-FORUM_BASE="${FORUM_BASE:-$(jq -r .forum.base "$ROOT/config.json")}"
-: "${DISCOURSE_API_KEY:?DISCOURSE_API_KEY not set in .env}"
-DISCOURSE_API_USERNAME="${DISCOURSE_API_USERNAME:-system}"
-
-echo "Replying on topic: $FORUM_BASE/t/${TOPIC_ID}" >&2
-
-resp="$(curl -sS -m 30 -X POST "$FORUM_BASE/posts.json" \
-  -H "Api-Key: ${DISCOURSE_API_KEY}" \
-  -H "Api-Username: ${DISCOURSE_API_USERNAME}" \
-  -H "Content-Type: application/json" \
-  -w $'\n%{http_code}' \
-  -d "$(jq -n --arg raw "$BODY" --argjson t "$TOPIC_ID" '{topic_id:$t, raw:$raw}')")"
-RESP_BODY="$(forum_ok "posting the reply" "$resp")" || exit 1
-
-POST_ID="$(printf '%s' "$RESP_BODY" | jq -r '.id // empty')"
-POST_NUM="$(printf '%s' "$RESP_BODY" | jq -r '.post_number // empty')"
-[ -n "$POST_ID" ] || die "failed to post reply: $(printf '%s' "$RESP_BODY" | jq -c '.errors // .')"
-
-echo "done: $FORUM_BASE/t/${TOPIC_ID}/${POST_NUM:-} (post $POST_ID)"
+echo "Replying on thread $THREAD_ID on $FORUM_BASE" >&2
+RESULT="$(forum_reply "$THREAD_ID" "$BODY")" || exit 1
+echo "done: $RESULT"

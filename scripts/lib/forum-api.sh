@@ -1,58 +1,153 @@
-# Shared response handling for the Discourse scripts. Sourced, never executed.
+# Shared plumbing for the forum scripts. Sourced, never executed.
 #
-# Expects the sourcing script to have already defined `die` and set `-euo pipefail`.
+# Expects the sourcing script to have set ROOT to the repo root, defined `die`,
+# and set `-euo pipefail`.
 #
-# Discourse answers in JSON for both success and its own errors, so it is tempting
-# to hand every response straight to jq. But a rate limit, a proxy timeout or a
-# Cloudflare error page arrives as HTML, and jq's reply to that is
+# The forum is Exercism's own, at <base>/forum. The scripts use its JSON API
+# under <base>/api/v2/forum as the `exercism-agent` user, who is a moderator.
+# Every request, reads included, sends that user's token as a Bearer token. The
+# base is config.json `forum.base`, and FORUM_BASE (in the environment or in
+# .env) overrides it, for example to point the scripts at a local server.
 #
-#   jq: parse error: Invalid numeric literal at line 1, column 7
-#
-# which names neither the status nor the cause. Worse, the old failure paths tried
-# to explain themselves by parsing the same unparseable body a second time, so the
-# parse error was the entire diagnostic.
-#
-# This is not hypothetical. Opening 28 review threads in a row tripped a rate
-# limit on the last one, and that parse error was all the operator saw. The
-# distinction it hid is the one that matters: a transient refusal is a safe retry,
-# whereas a topic that was created but not recorded leaves a duplicate public
-# thread nobody can delete. Telling those apart needed the status code and the
-# body, and neither was printed.
-#
-# Usage, at every call site that posts to the forum:
-#
-#   resp="$(curl -sS -m 30 -X POST "$FORUM_BASE/posts.json" "${AUTH[@]}" \
-#     -H "Content-Type: application/json" \
-#     -w $'\n%{http_code}' \
-#     -d "$payload")"
-#   body="$(forum_ok "creating the topic" "$resp")" || exit 1
-#   id="$(printf '%s' "$body" | jq -r '.topic_id // empty')"
-#
-# The `-w $'\n%{http_code}'` is required: it puts the status on its own final
-# line, which is what this splits back off. Without it the status is lost and the
-# first branch below reports an empty one.
+# Every thread about translating one language is in the Translation category
+# (config.json `forum.category_id`), and its `locale` says which language it is
+# for. The functions marked LOCALE are the only places that read or send
+# `locale`.
 
-# forum_ok <what-we-were-doing> <raw-curl-output>
+# forum_init
 #
-# Echoes the response body on stdout when it is JSON. Otherwise reports the status
-# and the start of the body, and exits non-zero (so `|| exit 1` at the call site
-# stops the script, `die` having already written the message to stderr).
-forum_ok() {
-  local what="$1" resp="$2" code body
+# Loads .env, and sets FORUM_BASE, FORUM_API and FORUM_AUTH.
+forum_init() {
+  command -v curl >/dev/null || die "curl is required"
+  command -v jq >/dev/null || die "jq is required"
 
-  if [[ "$resp" == *$'\n'* ]]; then
-    code="${resp##*$'\n'}"
-    body="${resp%$'\n'*}"
-  else
-    # curl wrote the status and nothing else, so there is no body to report.
-    code="$resp"
-    body=""
+  if [ -f "$ROOT/.env" ]; then
+    set -a
+    # shellcheck disable=SC1091
+    . "$ROOT/.env"
+    set +a
+  fi
+  [ -n "${EXERCISM_FORUM_API_TOKEN:-}" ] ||
+    die "EXERCISM_FORUM_API_TOKEN is not set (check .env; see .env.example)"
+
+  FORUM_BASE="${FORUM_BASE:-$(jq -r .forum.base "$ROOT/config.json")}"
+  FORUM_API="$FORUM_BASE/api/v2/forum"
+  FORUM_AUTH=(-H "Authorization: Bearer ${EXERCISM_FORUM_API_TOKEN}")
+}
+
+# The Translation category's key, which the API takes as `category_id`.
+forum_category_id() { jq -r .forum.category_id "$ROOT/config.json"; }
+
+# The same category as a path (`support/translation`), which search takes.
+forum_category_path() { jq -r .forum.category_path "$ROOT/config.json"; }
+
+# forum_thread_url <slug> <thread-id> [<post-number>]
+forum_thread_url() {
+  printf '%s/forum/t/%s/%s%s\n' "$FORUM_BASE" "$1" "$2" "${3:+/$3}"
+}
+
+# forum_api <what-we-were-doing> <method> <path> [<json-body>]
+#
+# Calls <FORUM_API><path> and echoes the response body when the status is 2xx.
+# Otherwise it reports the status and the API's error and exits non-zero, so
+# `body="$(forum_api ...)" || exit 1` at the call site stops the script (`die`
+# has already written the message to stderr).
+#
+# A validation failure is a 400 with `error.errors`, and a refused action has
+# `error.type` and `error.message`. A rate limit is a bare 429, and a proxy or
+# Cloudflare error arrives as HTML. Each is reported with its status. A refusal
+# wrote nothing, but a timeout on a write may have written, which is why a
+# failed write is never retried without reading the thread first.
+forum_api() {
+  local what="$1" method="$2" path="$3" data="${4:-}" resp code body
+  local args=(-sS -m 30 -X "$method" "${FORUM_AUTH[@]}" -H "Accept: application/json" -w $'\n%{http_code}')
+  if [ -n "$data" ]; then
+    args+=(-H "Content-Type: application/json" --data-binary "$data")
   fi
 
-  if ! printf '%s' "$body" | jq -e . >/dev/null 2>&1; then
-    die "$what: forum returned HTTP ${code:-(none)} with a non-JSON body (rate limit or proxy error?). First 500 bytes:
+  resp="$(curl "${args[@]}" "$FORUM_API$path")" ||
+    die "$what: the request to $FORUM_API$path failed (timeout or network error). If it was a write, read the thread to see whether it landed before trying again."
+
+  code="${resp##*$'\n'}"
+  body="${resp%$'\n'*}"
+  [ "$resp" != "$code" ] || body=""
+
+  if [[ "$code" == 2* ]] && printf '%s' "$body" | jq -e . >/dev/null 2>&1; then
+    printf '%s' "$body"
+    return 0
+  fi
+
+  if [ "$code" = "429" ]; then
+    die "$what: the forum rate-limited the request (HTTP 429). Wait a minute, then check whether it landed before trying again."
+  fi
+  if printf '%s' "$body" | jq -e '.error' >/dev/null 2>&1; then
+    die "$what: the forum refused the request (HTTP $code): $(printf '%s' "$body" | jq -c '.error')"
+  fi
+  die "$what: the forum returned HTTP ${code:-(none)} with a body that is not the API's JSON. First 500 bytes:
 $(printf '%s' "$body" | head -c 500)"
-  fi
+}
 
-  printf '%s' "$body"
+# forum_reply <thread-id> <markdown>
+#
+# Posts a reply and prints `<post url> (post <id>)`.
+forum_reply() {
+  local thread_id="$1" markdown="$2" body
+  body="$(forum_api "posting the reply" POST "/threads/${thread_id}/posts" \
+    "$(jq -n --arg m "$markdown" '{content_markdown: $m}')")" || exit 1
+  printf '%s (post %s)\n' \
+    "$(forum_thread_url "$(jq -r .thread.slug <<<"$body")" "$thread_id" "$(jq -r .post.number <<<"$body")")" \
+    "$(jq -r .post.id <<<"$body")"
+}
+
+# forum_read_thread <thread-id>
+#
+# Prints the whole thread as one JSON object, `{locale, thread, posts}`, with
+# every post in post number order, reading as many pages as the thread has.
+forum_read_thread() {
+  local thread_id="$1" page=1 pages body thread posts='[]'
+  while :; do
+    body="$(forum_api "reading thread $thread_id" GET "/threads/${thread_id}?page=${page}&per_page=100")" || exit 1
+    thread="$(jq -c .thread <<<"$body")"
+    posts="$(jq -c --argjson more "$(jq -c .posts <<<"$body")" '. + $more' <<<"$posts")"
+    pages="$(jq -r '.meta.total_pages // 1' <<<"$body")"
+    [ "$page" -lt "$pages" ] || break
+    page=$((page + 1))
+  done
+  jq -n --argjson thread "$thread" --argjson posts "$posts" \
+    "{locale: (\$thread | $(forum_thread_locale_jq)), thread: \$thread, posts: \$posts}"
+}
+
+# LOCALE. The jq path to the language of a thread from thread show.
+forum_thread_locale_jq() { printf '%s' '.locale'; }
+
+# LOCALE. forum_create_thread <locale> <title> <markdown>
+#
+# Starts a thread in the Translation category for one language, and prints the
+# API's `thread`.
+forum_create_thread() {
+  local locale="$1" title="$2" markdown="$3" body
+  body="$(forum_api "creating the thread" POST "/threads" \
+    "$(jq -n --arg c "$(forum_category_id)" --arg l "$locale" --arg t "$title" --arg m "$markdown" \
+      '{category_id: $c, locale: $l, title: $t, content_markdown: $m}')")" || exit 1
+  jq -c .thread <<<"$body"
+}
+
+# LOCALE. forum_search_threads <locale> [<query>]
+#
+# Searches one language's threads in the Translation category, and prints one
+# line of JSON for each thread found: `{id, slug, title}`. The category goes
+# into `q` as well as `category`, because a search with no words and no
+# filters in `q` finds nothing.
+forum_search_threads() {
+  local locale="$1" query="${2:-}" page=1 pages body params
+  while :; do
+    params="$(jq -rn --arg q "category:$(forum_category_path)${query:+ $query}" --arg c "$(forum_category_path)" \
+      --arg l "$locale" --arg p "$page" \
+      '{q: $q, category: $c, locale: $l, page: $p, per_page: "50"} | to_entries | map("\(.key)=\(.value | @uri)") | join("&")')"
+    body="$(forum_api "searching the $locale threads" GET "/search?$params")" || exit 1
+    jq -c '.results[].thread | {id, slug, title}' <<<"$body"
+    pages="$(jq -r '.meta.total_pages // 1' <<<"$body")"
+    [ "$page" -lt "$pages" ] || break
+    page=$((page + 1))
+  done
 }

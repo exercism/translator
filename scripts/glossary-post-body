@@ -37,6 +37,9 @@
 #   - scripts/create-forum-glossary-post   (first post for a new language)
 #   - /update-guide-and-glossary           (checking the live post has not drifted)
 #
+# --diff and --push find the post as post number 1 of the thread named by
+# languages/<lang>/tracking.json `glossary.topic_id`.
+#
 # Reads:   languages/names.json, config.json, and for --diff/--push
 #          languages/<lang>/tracking.json and .env
 # Requires: jq (and curl for --diff/--push).
@@ -97,32 +100,26 @@ case "$MODE" in
   *) die "unknown flag '$MODE'" ;;
 esac
 
-command -v curl >/dev/null || die "curl is required"
 TRACKING="$ROOT/languages/$LANG_CODE/tracking.json"
 [ -f "$TRACKING" ] || die "tracking file not found: $TRACKING"
-POST_ID="$(jq -r '.glossary.post_id // empty' "$TRACKING")"
-[ -n "$POST_ID" ] || die "no glossary.post_id in $TRACKING; the pinned post is created by create-forum-glossary-post"
+TOPIC_ID="$(jq -r '.glossary.topic_id // empty' "$TRACKING")"
+[ -n "$TOPIC_ID" ] || die "no glossary.topic_id in $TRACKING; the pinned thread is created by create-forum-glossary-post"
 
-[ -f "$ROOT/.env" ] || die "no .env at $ROOT/.env (need DISCOURSE_API_KEY; see .env.example)"
-set -a
-# shellcheck disable=SC1091
-. "$ROOT/.env"
-set +a
-FORUM_BASE="${FORUM_BASE:-$(jq -r .forum.base "$ROOT/config.json")}"
-: "${DISCOURSE_API_KEY:?DISCOURSE_API_KEY not set in .env}"
-AUTH=(-H "Api-Key: ${DISCOURSE_API_KEY}" -H "Api-Username: ${DISCOURSE_API_USERNAME:-system}")
+. "$ROOT/scripts/lib/forum-api.sh"
+forum_init
+
+# The glossary post is the thread's opening post, its post number 1.
+FIRST="$(forum_api "reading the glossary thread" GET "/threads/${TOPIC_ID}?page=1&per_page=1")" || exit 1
+POST_ID="$(jq -r '.posts[0] | select(.number == 1) | .id' <<<"$FIRST")"
+[ -n "$POST_ID" ] || die "thread $TOPIC_ID has no post number 1"
 
 if [ "$MODE" = "--diff" ]; then
-  diff <(curl -sSL -m 20 "${AUTH[@]}" "$FORUM_BASE/posts/${POST_ID}.json" | jq -r '.raw') <(body) || true
+  diff <(jq -r '.posts[0].content_markdown' <<<"$FIRST") <(body) || true
   exit 0
 fi
 
 # --push. Editing a post is visible in its history; the caller has confirmed the
 # body with the operator first. Never retried: see "Forum conduct" in orchestrator.md.
-. "$ROOT/scripts/lib/forum-api.sh"
-resp="$(curl -sS -m 30 -X PUT "$FORUM_BASE/posts/${POST_ID}.json" "${AUTH[@]}" \
-  -H "Content-Type: application/json" \
-  -w $'\n%{http_code}' \
-  -d "$(jq -n --arg raw "$(body)" '{post:{raw:$raw}}')")"
-forum_ok "rewriting the pinned glossary post" "$resp" >/dev/null || exit 1
-echo "rewrote post $POST_ID on $FORUM_BASE" >&2
+forum_api "rewriting the pinned glossary post" PATCH "/posts/${POST_ID}" \
+  "$(jq -n --arg m "$(body)" '{content_markdown: $m}')" >/dev/null || exit 1
+echo "rewrote post $POST_ID (thread $TOPIC_ID) on $FORUM_BASE" >&2

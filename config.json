@@ -53,9 +53,9 @@
     "(per locale) waits for iHiD instead of running on its own.",
     "  TODO(iHiD): 3000 is a placeholder. Pick the number.",
     "",
-    "forum: TODO(iHiD): the parent category does not exist on forum.exercism.org",
-    "yet, and the API user's rights there are unverified. See orchestrator.md,",
-    "'What the forum API user needs'."
+    "forum: the website the forum is on (FORUM_BASE overrides it), and the",
+    "category every translation thread is in: its key, which the API takes as",
+    "category_id, and its path, which search takes."
   ],
   "engine": {
     "name": "deepseek",
@@ -88,7 +88,8 @@
   },
   "issue_word_cap": 3000,
   "forum": {
-    "base": "https://forum.exercism.org",
-    "parent_category_slug": "i18n"
+    "base": "https://exercism.org",
+    "category_id": "support_translation",
+    "category_path": "support/translation"
   }
 }

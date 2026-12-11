@@ -3,8 +3,6 @@
     "allow": [
       "Bash(./scripts/heart-post)",
       "Bash(./scripts/heart-post *)",
-      "Bash(./scripts/forum-monitor)",
-      "Bash(./scripts/forum-monitor *)",
       "Bash(./scripts/needs-attention-monitor)",
       "Bash(./scripts/needs-attention-monitor *)",
       "Bash(./scripts/oldest-unhearted)",
@@ -13,6 +11,7 @@
       "Bash(./scripts/oldest-not-done *)",
       "Bash(./scripts/fetch-forum-topics)",
       "Bash(./scripts/fetch-forum-topics *)",
+      "Bash(./scripts/read-forum-thread *)",
       "Bash(./scripts/reply-to-thread *)",
       "Bash(./scripts/post-glossary-reply *)"
     ]
