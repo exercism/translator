@@ -16,7 +16,7 @@
 # already-liked post changes nothing), and the forum refuses a like on
 # exercism-agent's own post.
 #
-# Reads the token from the repo .env: EXERCISM_FORUM_API_TOKEN (the forum's
+# Reads the token from the repo .env: EXERCISM_API_TOKEN (the forum's
 # address is config.json `forum.base`).
 #
 # Reads:   nothing in this repo.

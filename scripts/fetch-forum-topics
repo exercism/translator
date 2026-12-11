@@ -16,7 +16,7 @@
 # `forum.category_id`) with that locale. The script finds them with the
 # forum's search, then reads each thread in full.
 #
-# Reads the token from the repo .env: EXERCISM_FORUM_API_TOKEN. Override the
+# Reads the token from the repo .env: EXERCISM_API_TOKEN. Override the
 # host with FORUM_BASE (default: config.json `forum.base`).
 #
 # Requires: curl, jq.

@@ -17,14 +17,14 @@
 # forum_init
 #
 # Loads .env, and sets FORUM_BASE, FORUM_API and FORUM_AUTH. A FORUM_BASE or
-# EXERCISM_FORUM_API_TOKEN already in the environment wins over the one in .env,
+# EXERCISM_API_TOKEN already in the environment wins over the one in .env,
 # so a run pointed at a local server never sends the production token.
 forum_init() {
   command -v curl >/dev/null || die "curl is required"
   command -v jq >/dev/null || die "jq is required"
 
-  local env_base="${FORUM_BASE-}" env_token="${EXERCISM_FORUM_API_TOKEN-}"
-  local has_base="${FORUM_BASE+x}" has_token="${EXERCISM_FORUM_API_TOKEN+x}"
+  local env_base="${FORUM_BASE-}" env_token="${EXERCISM_API_TOKEN-}"
+  local has_base="${FORUM_BASE+x}" has_token="${EXERCISM_API_TOKEN+x}"
   if [ -f "$ROOT/.env" ]; then
     set -a
     # shellcheck disable=SC1091
@@ -32,13 +32,15 @@ forum_init() {
     set +a
   fi
   [ -z "$has_base" ] || FORUM_BASE="$env_base"
-  [ -z "$has_token" ] || EXERCISM_FORUM_API_TOKEN="$env_token"
-  [ -n "${EXERCISM_FORUM_API_TOKEN:-}" ] ||
-    die "EXERCISM_FORUM_API_TOKEN is not set (check .env; see .env.example)"
+  [ -z "$has_token" ] || EXERCISM_API_TOKEN="$env_token"
+  [ -n "${EXERCISM_API_TOKEN:-}" ] ||
+    die "EXERCISM_API_TOKEN is not set (check .env; see .env.example)"
 
   FORUM_BASE="${FORUM_BASE:-$(jq -r .forum.base "$ROOT/config.json")}"
   FORUM_API="$FORUM_BASE/api/v2/forum"
-  FORUM_AUTH=(-H "Authorization: Bearer ${EXERCISM_FORUM_API_TOKEN}")
+  FORUM_AUTH=(-H "Authorization: Bearer ${EXERCISM_API_TOKEN}")
+  # The website may turn away a script's default user agent, so .env can name one.
+  [ -z "${EXERCISM_API_USER_AGENT:-}" ] || FORUM_AUTH+=(-A "$EXERCISM_API_USER_AGENT")
 }
 
 # The Translation category's key, which the API takes as `category_id`.

@@ -18,7 +18,7 @@
 # the name from languages/names.json. It isn't pinned: only the glossary thread
 # is (see "Feedback arrives in threads reviewers start" in global/workflow.md).
 #
-# Reads the token from the repo .env: EXERCISM_FORUM_API_TOKEN (the forum's
+# Reads the token from the repo .env: EXERCISM_API_TOKEN (the forum's
 # address is config.json `forum.base`). The thread goes out as exercism-agent.
 #
 # Idempotent: if the language already has a thread with "start here" in its

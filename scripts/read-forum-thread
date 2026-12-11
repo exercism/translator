@@ -15,7 +15,7 @@
 # `id` (for ./scripts/heart-post), its `number` in the thread, its `author`
 # (`author.handle`), `content_markdown`, `created_at` and `reply_to_post_number`.
 #
-# Reads the token from the repo .env: EXERCISM_FORUM_API_TOKEN (the forum's
+# Reads the token from the repo .env: EXERCISM_API_TOKEN (the forum's
 # address is config.json `forum.base`).
 #
 # Requires: curl, jq.

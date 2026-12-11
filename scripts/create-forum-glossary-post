@@ -17,7 +17,7 @@
 # with the language's locale, and is pinned. Starting and pinning a thread need a
 # moderator, and exercism-agent is one.
 #
-# Reads the token from the repo .env: EXERCISM_FORUM_API_TOKEN (the forum's
+# Reads the token from the repo .env: EXERCISM_API_TOKEN (the forum's
 # address is config.json `forum.base`). The thread goes out as exercism-agent.
 #
 # Reads:   languages/names.json, languages/<lang>/glossary.md (existence check only)

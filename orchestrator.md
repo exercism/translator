@@ -305,7 +305,7 @@ If the forum answers that a language's tracked glossary thread doesn't exist (`f
 | `post-glossary-reply` | `GET /threads/<id>`, `POST /threads/<id>/posts` |
 | `heart-post` | `POST /posts/<id>/like`. The forum refuses a like on the user's own post. |
 
-The token lives in `.env` as `EXERCISM_FORUM_API_TOKEN`, and every request sends it, reads included.
+The token lives in `.env` as `EXERCISM_API_TOKEN`, and every request sends it, reads included.
 Never print any part of it, and never pass it on a command line.
 
 ## Decisions

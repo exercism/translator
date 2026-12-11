@@ -23,7 +23,7 @@
 # landed before considering one deliberate retry. The body must already be the
 # final, confirmed text; this script does not gate that, it just posts.
 #
-# Reads the token from the repo .env: EXERCISM_FORUM_API_TOKEN (the forum's
+# Reads the token from the repo .env: EXERCISM_API_TOKEN (the forum's
 # address is config.json `forum.base`). The post goes out as exercism-agent.
 #
 # Reads:   nothing in this repo.

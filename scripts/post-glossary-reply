@@ -25,7 +25,7 @@
 # script does not gate that, it just posts. Publish and deploy the glossary page
 # first, or the links in the body point at stale or missing rows.
 #
-# Reads the token from the repo .env: EXERCISM_FORUM_API_TOKEN (the forum's
+# Reads the token from the repo .env: EXERCISM_API_TOKEN (the forum's
 # address is config.json `forum.base`). The post goes out as exercism-agent.
 #
 # Reads:   languages/<lang>/tracking.json, languages/names.json
