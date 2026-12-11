@@ -100,6 +100,10 @@ code stays `return 30`.
 - **Western digits** in everything machine-read: frontmatter values (`en_md5`, any numeric
   field), HTML/JSX attribute values such as `width="421"` and `height="400"`, URLs, file
   paths, and code. Never convert these; a Persian digit there breaks the value.
+- **Western digits in the numbered task headings of a hints file** (`## 1.`, `## 2.`), never `## ۱.`.
+  The website reads that number to match each hint to its task, so it stays exactly as the English has it.
+  The same goes for any other number a machine reads.
+- **Digits inside a code span never change**, whatever the sentence around them uses: `` `7` `` stays `` `7` ``.
 - **Western digits in any value the learner must reproduce exactly**, even when it sits in
   the middle of a Persian sentence and carries no code formatting. A digit is part of the
   string the checker compares, so converting it makes the exercise unpassable. Write

@@ -81,6 +81,10 @@ Bangla-specific rules that English speakers get wrong:
   (৬:৩৫, ১১:০৪, ২৩:৩২). A time is read as a value the learner sees on screen, so it stays
   in the same digits the exercise itself shows. Ordinary counting numerals inside running
   prose (১২-ঘণ্টার ফরম্যাট, ১৫ মিনিট) are unaffected and stay Bengali.
+- **Numbered task headings in a hints file keep Latin digits** (`## 1.`, `## 2.`), never `## ১.`.
+  The website reads that number to match each hint to its task, so it stays exactly as the English has it.
+  The same goes for any other number a machine reads.
+- **Digits inside a code span never change:** `` `7` `` stays `` `7` ``, never `` `৭` ``.
 
 ## Terminology and code-switching
 
