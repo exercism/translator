@@ -16,17 +16,23 @@
 
 # forum_init
 #
-# Loads .env, and sets FORUM_BASE, FORUM_API and FORUM_AUTH.
+# Loads .env, and sets FORUM_BASE, FORUM_API and FORUM_AUTH. A FORUM_BASE or
+# EXERCISM_FORUM_API_TOKEN already in the environment wins over the one in .env,
+# so a run pointed at a local server never sends the production token.
 forum_init() {
   command -v curl >/dev/null || die "curl is required"
   command -v jq >/dev/null || die "jq is required"
 
+  local env_base="${FORUM_BASE-}" env_token="${EXERCISM_FORUM_API_TOKEN-}"
+  local has_base="${FORUM_BASE+x}" has_token="${EXERCISM_FORUM_API_TOKEN+x}"
   if [ -f "$ROOT/.env" ]; then
     set -a
     # shellcheck disable=SC1091
     . "$ROOT/.env"
     set +a
   fi
+  [ -z "$has_base" ] || FORUM_BASE="$env_base"
+  [ -z "$has_token" ] || EXERCISM_FORUM_API_TOKEN="$env_token"
   [ -n "${EXERCISM_FORUM_API_TOKEN:-}" ] ||
     die "EXERCISM_FORUM_API_TOKEN is not set (check .env; see .env.example)"
 
@@ -80,6 +86,9 @@ forum_api() {
   if [ "$code" = "429" ]; then
     die "$what: the forum rate-limited the request (HTTP 429). Wait a minute, then check whether it landed before trying again."
   fi
+  if [ "$(printf '%s' "$body" | jq -r '.error.type? // empty' 2>/dev/null)" = "forum_invalid_locale" ]; then
+    die "$what: the forum refused the language (HTTP $code, forum_invalid_locale). The forum takes threads only for languages the website serves, and this language isn't served yet. Start its threads once the website serves it."
+  fi
   if printf '%s' "$body" | jq -e '.error' >/dev/null 2>&1; then
     die "$what: the forum refused the request (HTTP $code): $(printf '%s' "$body" | jq -c '.error')"
   fi
@@ -126,7 +135,7 @@ forum_thread_locale_jq() { printf '%s' '.locale'; }
 # API's `thread`.
 forum_create_thread() {
   local locale="$1" title="$2" markdown="$3" body
-  body="$(forum_api "creating the thread" POST "/threads" \
+  body="$(forum_api "creating the $locale thread" POST "/threads" \
     "$(jq -n --arg c "$(forum_category_id)" --arg l "$locale" --arg t "$title" --arg m "$markdown" \
       '{category_id: $c, locale: $l, title: $t, content_markdown: $m}')")" || exit 1
   jq -c .thread <<<"$body"

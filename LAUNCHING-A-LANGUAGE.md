@@ -135,7 +135,10 @@ preload list in `ApplicationController#set_link_header` updated to match.
 ## 7. Make sure the language has its forum threads
 
 Reviewers talk to us in two threads for the language, both in the forum's Translation category with the language's locale ("The forum" in `global/workflow.md`).
-Most languages already have both, so check before starting either.
+The forum takes threads only for languages the website serves (the `served` list in `exercism/website`'s `config/i18n.json`), with the locale written exactly as there (`pt-BR`, not `pt-br`).
+So this step comes after the website pull request in step 6 has merged and deployed.
+Before then, both scripts stop with a message that the language isn't served yet.
+Most languages already have both threads, so check before starting either.
 
 - **The welcome thread**, "[<Language>] Want to help? Start here", where volunteers introduce themselves.
   `./scripts/create-forum-welcome-thread <locale>` prints the language's existing welcome thread, or starts one if there is none.

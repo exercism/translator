@@ -433,11 +433,13 @@ target-language one reads like a translation, and asks its questions at one remo
 Every thread about translating Exercism is in one category, Bugs, problems and questions › Translation (https://exercism.org/forum/support/translation, key `support_translation` in `config.json` `forum.category_id`).
 The forum has a fixed set of categories, so there is no category per language.
 A thread about one language says so through its `locale`, and the scripts search and start threads by locale.
+The forum takes threads only for languages the website serves (the `served` list in `exercism/website`'s `config/i18n.json`), with the locale written exactly as there (`pt-BR`, not `pt-br`).
+A language's threads are therefore started once the website serves it (step 7 of `LAUNCHING-A-LANGUAGE.md`).
 
 Each language has two threads of ours:
 
 - **"[<Language>] Want to help? Start here"**, where volunteers introduce themselves.
-  `scripts/create-forum-welcome-thread <lang>` starts it, before a language is bootstrapped.
+  `scripts/create-forum-welcome-thread <lang>` starts it.
 - **"[<Language> Review] Glossary"**, the pinned glossary thread.
   `scripts/create-forum-glossary-post <lang>` starts and pins it once the glossary is on GitHub, and records its id in `tracking.json`.
 

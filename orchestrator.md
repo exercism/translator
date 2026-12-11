@@ -288,6 +288,8 @@ The scripts act as `exercism-agent`, the website's user 1, an onboarded user wit
 Moderators may start threads, reply, edit any post and pin threads.
 The forum doesn't limit how often a moderator writes, but the website still limits how many requests each user sends, so space out a long run of writes.
 Every script that calls the forum reports the HTTP status and the error of a refusal and stops.
+The forum takes threads only for languages the website serves (the `served` list in `exercism/website`'s `config/i18n.json`), with the locale written exactly as there (`pt-BR`, not `pt-br`).
+For any other language, starting or searching a thread with its locale is refused (`forum_invalid_locale`), and the scripts say the language isn't served yet.
 
 | Script | Calls (under `/api/v2/forum`) |
 |---|---|

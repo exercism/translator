@@ -261,6 +261,9 @@ flagged low-confidence for native-speaker review via `/action-forum-post`.
 ## Phase 7: Create the forum threads
 
 After the guide and glossary are written, make sure the language has its two forum threads ("The forum" in `global/workflow.md`).
+The forum takes threads only for languages the website serves (the `served` list in `exercism/website`'s `config/i18n.json`), with the locale written exactly as there (`pt-BR`, not `pt-br`).
+If the website doesn't serve `$lang` yet, the scripts in steps 2 and 4 stop with a message saying so.
+In that case, do step 1, skip the rest, and say in the report that the threads are started once the website serves the language (step 7 of `LAUNCHING-A-LANGUAGE.md`).
 
 1. **Add the locale to `languages/names.json`** if it is not already there. The value is
    the plain English language name (e.g. `"pt-BR": "Brazilian Portuguese"`). Both forum
