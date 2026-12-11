@@ -82,8 +82,8 @@ They are split by where the English comes from:
 /fix-i18n-issue                    <issue-number>    # hand-fix a queue issue labelled needs-attention, then run it again
 /fix-translation   <locale> <repo> <english-path> | --key=<id>   # apply a reviewer's correction to one file or key
 /translation-status                <locale>          # read-only: what one language still needs
-/action-forum-post           <topic-id-or-url> [lang]   # forum feedback into glossary/guide changes and file fixes
-/update-guide-and-glossary   <topic-id-or-url> [lang]   # update guide/glossary from a forum thread
+/action-forum-post           <thread-id-or-url> [lang]  # forum feedback into glossary/guide changes and file fixes
+/update-guide-and-glossary   <thread-id-or-url> [lang]  # update guide/glossary from a forum thread
 /announce-glossary-change    <lang>                     # reply on the pinned thread with what changed
 /bootstrap-language          <lang>                     # research a new language, discuss, then draft its guide + glossary
 ```
@@ -195,7 +195,7 @@ the translated file found through `i18n`'s translation index ("Finding the file 
 means" in `global/workflow.md`). There is no formal review process, no staging, no deploy
 step and no per-item approval state. The pinned glossary post on the forum links to the
 glossary file on GitHub and does not contain the table, so a glossary change is finished once
-it has been committed, merged, and announced as a reply on that language's pinned topic.
+it has been committed, merged, and announced as a reply on that language's pinned thread.
 See "A glossary change (commit, push, reply)" in `global/workflow.md`. Every post we make on the forum is in English.
 
 ## Where each kind of guidance lives
@@ -225,8 +225,8 @@ Each piece of guidance lives in one file and is not repeated in another.
   holds only what a translator must act on, never why a term was chosen.
 - `languages/<lang>/glossary-notes.md`: the decision log behind that glossary: what changed,
   why, who decided it, and where. Reasoning only, never term mappings. Append-only.
-- `languages/<lang>/tracking.json`: one language's forum bookkeeping (category id, the pinned
-  glossary thread's ids, how far its changes have been announced). No stage, no engine.
+- `languages/<lang>/tracking.json`: one language's forum bookkeeping (the pinned glossary
+  thread's id, how far its changes have been announced). No stage, no engine.
 - `languages/<family>/guide.md` and `glossary.md`: for a language family (see below), the
   content shared by every locale in that family.
 - `config.json`: the only config file: the DeepSeek model, the `i18n` checkout, the issue
@@ -313,7 +313,6 @@ These are undecided, and each is marked `TODO(iHiD)` where it matters:
 
 - whether contributor-facing `building/` docs and mentor-facing `mentoring/` docs are in
   scope (both are live in the `i18n` registry, so both are translated today);
-- the forum API user's rights;
 - the issue word cap.
 
 House style: no em dashes in translated prose or in these docs. Use separate sentences,

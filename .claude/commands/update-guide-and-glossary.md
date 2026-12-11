@@ -1,7 +1,7 @@
 ---
-description: Update a language guide and glossary from a forum thread, then announce the change on the pinned glossary topic.
-argument-hint: <topic-id-or-url> [lang]
-arguments: topic lang
+description: Update a language guide and glossary from a forum thread, then announce the change on the pinned glossary thread.
+argument-hint: <thread-id-or-url> [lang]
+arguments: thread lang
 allowed-tools: Read, Write, Edit, Glob, Bash
 model: opus
 effort: medium
@@ -12,34 +12,32 @@ worktree operation, in any repo. Write your files, leave them uncommitted, and l
 your report. See "Git belongs to the orchestrator" in `global/workflow.md`.
 
 Update `languages/<lang>/guide.md` and `languages/<lang>/glossary.md` based on a forum
-thread, then tell that language's reviewers on the pinned glossary topic. The pinned post
+thread, then tell that language's reviewers on the pinned glossary thread. The pinned post
 links to the glossary file on GitHub, so **the orchestrator committing and pushing this repo**
 is what actually puts the current agreed terms in front of the community.
 
 This is thin plumbing. All rules live in the context files; do not restate them. Nothing is
 written to a glossary without the operator's explicit agreement this session.
 
-- `$topic` = a forum topic id (e.g. `312`) or a full topic URL
-- `$lang` = optional language code. If omitted, infer from the topic's category (`i18n-<lang>`).
+- `$thread` = a forum thread id (e.g. `312`) or a full thread URL
+  (`https://exercism.org/forum/t/<slug>/<id>`)
+- `$lang` = optional language code. If omitted, it is the thread's `locale`.
 - Raw arguments: `$ARGUMENTS`
 
-If `$topic` is missing, stop and ask.
+If `$thread` is missing, stop and ask.
 
-## Step 1: Fetch the topic
+## Step 1: Fetch the thread
 
-Load credentials and pull the full thread:
+Read the whole thread with the script, never a hand-built API call:
 
 ```bash
-set -a; . ./.env; set +a
-TID="<numeric id from $topic>"
-curl -sSL -m 20 -H "Api-Key: $DISCOURSE_API_KEY" -H "Api-Username: $DISCOURSE_API_USERNAME" \
-  "$FORUM_BASE/t/${TID}.json"
+./scripts/read-forum-thread "$thread"
 ```
 
-If `post_stream.stream` lists more ids than are included, fetch the rest in batches of 20
-via `"$FORUM_BASE/t/${TID}/posts.json?post_ids[]=..."`. Read every post.
-
-Determine the language from the topic's category slug (`i18n-<lang>`) unless `$lang` was given.
+It prints `{locale, thread, posts}`, with every post in order.
+Read every post's `content_markdown`.
+Unless `$lang` was given, the language is the thread's `locale`.
+If `locale` is null, work it out from the thread, and if that is unclear, stop and ask.
 
 ## Step 2: Load context
 
@@ -51,7 +49,7 @@ Determine the language from the topic's category slug (`i18n-<lang>`) unless `$l
    `languages/<family>/` exists, e.g. `es-419` -> `es`), also read
    `languages/<family>/guide.md` and `languages/<family>/glossary.md`: see
    `CLAUDE.md` § Language families for the shared-base/locale-delta split.
-6. `languages/<lang>/tracking.json`: to find the `glossary.post_id` for this language.
+6. `languages/<lang>/tracking.json`: to find the `glossary.topic_id` for this language.
 
 ## Step 3: Classify the feedback
 
@@ -96,7 +94,7 @@ Once agreed:
 - **Append; do not rewrite.** Follow "Glossary writes are additive" in
   `global/workflow.md` for what may be corrected and what is protected. Read
   `languages/<lang>/glossary-notes.md` before changing any existing row, and append an entry
-  to it after: what changed, why, that this thread (`t/$topic`) settled it, and which terms
+  to it after: what changed, why, that this thread (its URL) settled it, and which terms
   it covers. List any previously unconfirmed row you corrected in the Step 8 report.
 - Apply the agreed guide edits to `languages/<lang>/guide.md` or `languages/<family>/guide.md`.
 - Keep every change in its correct file per the "one home" rule in `CLAUDE.md`.
@@ -111,7 +109,7 @@ reply in Step 8 must not go up until the push has landed: a reply that links to 
 showing the old terms tells reviewers nothing changed.
 
 **If any change was written to a family file, every sibling locale is affected**: list them, so
-that each one's pinned topic gets a reply.
+that each one's pinned thread gets a reply.
 
 ## Step 7: Check the pinned post still points at the glossary
 
@@ -125,10 +123,10 @@ when terms do. It only needs rewriting if the live post has drifted from that:
 
 prints nothing when they match. If they differ, show the operator the diff and, once
 confirmed, run `./scripts/glossary-post-body <lang> --push`. Never retype or paraphrase the
-body here. If `glossary.post_id` is null in `languages/<lang>/tracking.json`, warn the operator
+body here. If `glossary.topic_id` is null in `languages/<lang>/tracking.json`, warn the operator
 and skip this step.
 
-## Step 8: Report, then reply on the pinned glossary topic
+## Step 8: Report, then reply on the pinned glossary thread
 
 Report: which glossary rows were written, which guide edits were made, which unconfirmed rows
 were corrected (with their old values), any unresolved disagreements left open, and which
@@ -146,13 +144,13 @@ after the orchestrator confirms the push has landed and the operator confirms th
 ./scripts/post-glossary-reply <lang> <body-file>
 ```
 
-If `$topic` **is** this language's `glossary.topic_id`, that one reply covers both the thread
+If `$thread` **is** this language's `glossary.topic_id`, that one reply covers both the thread
 and this step; do not post twice. If it is a different thread (and the operator confirms), also
 reply there so the people who raised it see it actioned:
 
 ```bash
-./scripts/reply-to-thread <topic-id> <body-file>
+./scripts/reply-to-thread <thread-id> <body-file>
 ```
 
-For a family-file change, reply on every sibling locale's pinned topic. If the operator does
+For a family-file change, reply on every sibling locale's pinned thread. If the operator does
 not confirm, say in the report that the change is committed but unannounced.

@@ -8,8 +8,8 @@ not add corrections, updates or case studies.
 
 ## Overview
 
-The orchestrator runs Exercism's translation work. It watches the forum's i18n categories and
-the `exercism/i18n` issue queue, and starts a subagent (a worker) for each job: a triage, a
+The orchestrator runs Exercism's translation work. It watches the forum's Translation category
+and the `exercism/i18n` issue queue, and starts a subagent (a worker) for each job: a triage, a
 translation run, a fix, a land job that does the git, or a forum post. It makes every decision
 the commands would otherwise ask a person to make.
 
@@ -40,11 +40,11 @@ queue issues turn into work, how that work lands, and how we behave on the forum
 
 ## Forum posts
 
-Read every post in full, with the whole thread. Never triage by keyword or regex search,
-because tone and approval cannot be pattern-matched, and a friendly opener can hide an
-actionable fix further down. Like each translation post once it is triaged, with
-`./scripts/heart-post <post_id>`. Never build the API call by hand or handle the API key
-directly; the script does that.
+Every translation thread is in the forum's Translation category (https://exercism.org/forum/support/translation), and its `locale` says which language it is for.
+Read every post in full, with the whole thread: `./scripts/read-forum-thread <thread_id>` prints it, with the thread's `locale` and each post's `id` and `number`.
+Never triage by keyword or regex search, because tone and approval cannot be pattern-matched, and a friendly opener can hide an actionable fix further down.
+Like each translation post once it is triaged, with `./scripts/heart-post <post_id>`, using the post's `id`.
+Never build the API call by hand or handle the API token directly; the scripts do that.
 
 A bare self-introduction with nothing actionable in it needs only the like. An offer to help
 is different: see "New volunteers".
@@ -53,8 +53,10 @@ is different: see "New volunteers".
 
 `state/forum-todo.jsonl` holds older forum posts, some of them still open. Nothing adds to it,
 so it will only shrink. Work through it oldest first: `./scripts/oldest-unhearted` and `./scripts/oldest-not-done` (add `-n <count>` for more than
-one) find the oldest. Edit the file in place, with a read-modify-write of the changed lines
-only. Per entry:
+one) find the oldest.
+An entry's `topic_id` is the thread's id on the forum, and its `post_number` is the post's number in that thread.
+Its `post_id` and `url` don't match the forum, so to like the post, read the thread and use the `id` of the post with that number.
+Edit the file in place, with a read-modify-write of the changed lines only. Per entry:
 
 - `status: "done"` and a short `resolved_note`: set once the item is dealt with.
 - `useful`: `false` only if there is nothing to do at all (a self-introduction, our own post,
@@ -81,12 +83,12 @@ get back to them. The orchestrator decides whether to set it up. Never run
 
 Otherwise, point them at the next useful thing, in this order:
 
-1. The glossary. Link the pinned glossary topic. For Hungarian, and for any language whose
+1. The glossary. Link the pinned glossary thread. For Hungarian, and for any language whose
    glossary has a `PROPOSED, NOT YET AGREED` block, that block is the most valuable thing they
    can review, because every row in it appears on hundreds of pages.
 2. The live website in their language, once there is content. There is no review site and no
    per-item review thread. Ask them to use the site as a student would, and to start a thread
-   in their language's category whenever something reads wrong, quoting it and saying where
+   in the Translation category whenever something reads wrong, naming the language, quoting it and saying where
    they saw it (the track, the exercise, which part of the page). Act on whatever they post,
    wherever and however they post it.
 3. If there is nothing for them yet, thank them and say we will be in touch.
@@ -259,7 +261,7 @@ for both: they are not gated, and nobody can reach their pages.
   discussion) stays in the target language inside an otherwise English post. Check the
   language of a post before submitting it.
 - Never retry a forum POST automatically. POSTs are not idempotent, and a retry can create a
-  public duplicate. On a failure or timeout, stop, GET the topic to see whether the post
+  public duplicate. On a failure or timeout, stop, read the thread to see whether the post
   landed, and only then retry once, deliberately. A 429 means wait; it does not mean the post
   failed.
 - Do not argue with a reviewer or repeat a point they have rejected. One reply explaining the
@@ -267,8 +269,8 @@ for both: they are not gated, and nobody can reach their pages.
   orchestrator decides before anything more is posted on that point.
 - Before replying to a thread, read every post since our last reply, and make sure the reply
   addresses each one.
-- Post with `./scripts/reply-to-thread <topic_id> <body-file>`, not a hand-built API call.
-  For a language's pinned glossary topic, use `./scripts/post-glossary-reply <lang> <body-file>`.
+- Post with `./scripts/reply-to-thread <thread_id> <body-file>`, not a hand-built API call.
+  For a language's pinned glossary thread, use `./scripts/post-glossary-reply <lang> <body-file>`.
   Confirm the post landed.
 - Do not reply if the last post in the thread is already ours. Fetch the thread's current
   state before deciding.
@@ -282,24 +284,23 @@ for both: they are not gated, and nobody can reach their pages.
 
 ### What the forum API user needs
 
-The key in `.env` is a single-user key for `system`, an admin, set up on 2026-09-21. Creating
-categories, editing About posts, posting topics and pinning were all used that day to set up
-the parent category "Translating Exercism (i18n)" (slug `i18n`, id 892) and Hungarian (id 893).
-Every script that writes to the forum reports the HTTP status and
-body of a refusal and stops.
+The scripts act as `exercism-agent`, the website's user 1, an onboarded user with the `moderator` role.
+Moderators may start threads, reply, edit any post and pin threads.
+The forum doesn't limit how often a moderator writes, but the website still limits how many requests each user sends, so space out a long run of writes.
+Every script that calls the forum reports the HTTP status and the error of a refusal and stops.
 
-| Script | Calls | Needs |
-|---|---|---|
-| `forum-monitor`, `fetch-forum-topics`, reading a thread | `GET /posts.json`, `/site.json`, `/t/<id>.json` | Nothing for public categories. A key with read access if the i18n categories are made private. |
-| (by hand, once) | create the parent category, slug `i18n` (`config.json` `forum.parent_category_slug`) | A forum admin. No script does this. |
-| `create-forum-language-category` | `POST /categories.json`, `PUT /posts/<id>.json` (the About post), `POST /posts.json`, `PUT /t/<id>/status.json` (pin) | An admin key: creating a category is admin-only in Discourse. The `.env` key acts as `system`, an admin. |
-| `create-forum-glossary-post` | `POST /posts.json` (new topic), `PUT /t/<id>/status.json` (pin) | Create topics in the language category. Pinning needs moderator or category-moderator rights. |
-| `glossary-post-body --push` | `PUT /posts/<id>.json` | Edit the API user's own post. |
-| `reply-to-thread`, `post-glossary-reply` | `POST /posts.json` | Reply in the i18n categories. |
-| `heart-post` | `POST /post_actions.json` | Like posts. The API user cannot like its own. |
+| Script | Calls (under `/api/v2/forum`) |
+|---|---|
+| `read-forum-thread`, `glossary-post-body --diff` | `GET /threads/<id>` |
+| `fetch-forum-topics` | `GET /search`, `GET /threads/<id>` |
+| `create-forum-welcome-thread` | `GET /search`, `POST /threads` |
+| `create-forum-glossary-post` | `POST /threads`, `PATCH /threads/<id>` (pin) |
+| `glossary-post-body --push` | `GET /threads/<id>`, `PATCH /posts/<id>` |
+| `reply-to-thread`, `post-glossary-reply` | `POST /threads/<id>/posts` |
+| `heart-post` | `POST /posts/<id>/like`. The forum refuses a like on the user's own post. |
 
-The key lives in `.env` as `DISCOURSE_API_KEY`, and `DISCOURSE_API_USERNAME` names the user it
-acts as. Never print any part of the key, and never pass it on a command line.
+The token lives in `.env` as `EXERCISM_FORUM_API_TOKEN`, and every request sends it, reads included.
+Never print any part of it, and never pass it on a command line.
 
 ## Decisions
 

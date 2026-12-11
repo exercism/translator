@@ -132,7 +132,17 @@ One thing that might: a locale whose script Poppins does not cover (Greek, Cyril
 Hebrew, Thai, CJK) needs its glyphs added to `app/css/fonts.css` by `unicode-range`, and the
 preload list in `ApplicationController#set_link_header` updated to match.
 
-## 7. After launch
+## 7. Make sure the language has its forum threads
+
+Reviewers talk to us in two threads for the language, both in the forum's Translation category with the language's locale ("The forum" in `global/workflow.md`).
+Most languages already have both, so check before starting either.
+
+- **The welcome thread**, "[<Language>] Want to help? Start here", where volunteers introduce themselves.
+  `./scripts/create-forum-welcome-thread <locale>` prints the language's existing welcome thread, or starts one if there is none.
+- **The pinned glossary thread**, "[<Language> Review] Glossary".
+  If `languages/<locale>/tracking.json` has no `glossary.topic_id`, run `./scripts/create-forum-glossary-post <locale>` once the glossary is on this repo's `main` on GitHub, and land the `tracking.json` it updates through a pull request.
+
+## 8. After launch
 
 Reviewer corrections arrive on the forum. `/action-forum-post` turns a thread into glossary,
 guide and file fixes, `/fix-translation` applies fixes to translated files, and

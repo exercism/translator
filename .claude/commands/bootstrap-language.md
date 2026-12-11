@@ -45,10 +45,9 @@ If `$lang` is missing, stop and ask.
 e.g. `es-419`, `pt-BR`, `zh-CN`), never the spelled-out English name of the language. If
 `$lang` does not match `^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$`, or is a spelled-out name (e.g.
 `ukrainian`, `polish` rather than `uk`, `pl`), stop and ask for the correct code before
-doing anything else. This code becomes the directory name, the `names.json` key, and , 
-via `scripts/create-forum-language-category`: the live Discourse category slug
-(`i18n-<lang>`), so a wrong code here propagates into an external system, not just this
-repo.
+doing anything else. This code becomes the directory name, the `names.json` key, and the
+`locale` of the language's threads on the live forum, so a wrong code here propagates into an
+external system, not just this repo.
 
 If `languages/$lang/` already exists, stop and report it. This command is only for
 languages that have not been set up. (To revise an existing language, edit its files or
@@ -238,7 +237,7 @@ Once the owner has answered:
     entry recording this bootstrap: the owner agreed to your researched proposal, but no native
     speaker has confirmed any rendering, so say so plainly and name the sources your
     research rested on. Record separately any row a native speaker really did confirm (e.g.
-    on a community glossary thread you verified in Phase 3), with the topic reference. See
+    on a community glossary thread you verified in Phase 3), with the thread reference. See
     "Glossary writes are additive" in `global/workflow.md`: this file is what later passes
     read to know which of your drafts they may still correct.
   - **No "Provisional" section for a new language.** That section exists on older
@@ -259,46 +258,40 @@ Once the owner has answered:
 State the files created, summarize the decisions baked in, and list any terms still open or
 flagged low-confidence for native-speaker review via `/action-forum-post`.
 
-## Phase 7: Create the forum glossary post
+## Phase 7: Create the forum threads
 
-After the guide and glossary are written, create the forum infrastructure for this language.
+After the guide and glossary are written, make sure the language has its two forum threads ("The forum" in `global/workflow.md`).
 
 1. **Add the locale to `languages/names.json`** if it is not already there. The value is
    the plain English language name (e.g. `"pt-BR": "Brazilian Portuguese"`). Both forum
    scripts read their language name from this file; they will fail without it.
 
-2. **Ensure the forum category exists.** Check `languages/<lang>/tracking.json` for a
-   non-null `category_id` for this locale. If it is null or absent, run:
+2. **Make sure the welcome thread exists:**
    ```bash
-   ./scripts/create-forum-language-category $lang
+   ./scripts/create-forum-welcome-thread $lang
    ```
-   The script derives the slug and display name from `languages/names.json`, creates
-   the category and its pinned "Want to Help" topic, and records the category id in
-   `tracking.json`. The forum runs Discourse 3.3, which has no category emoji badges,
-   so there is no flag to choose.
+   It prints the language's "Want to help? Start here" thread if there is one, and starts one in the Translation category with the language's locale if there isn't.
 
-3. **The glossary must be pushed to GitHub before the post is created.** The pinned post
+3. **The glossary must be pushed to GitHub before the glossary thread is created.** The pinned post
    links to `languages/$lang/glossary.md` on GitHub rather than carrying the table
    (`scripts/glossary-post-body` says why), so if the orchestrator has not committed and
    pushed the new language yet, the link lands on nothing. Stop here, report the files, and
    continue only once the orchestrator confirms the push.
 
-4. **Create the pinned glossary post:**
+4. **Create the pinned glossary thread:**
    ```bash
    ./scripts/create-forum-glossary-post $lang
    ```
-   The script posts a pinned thread whose body points at the glossary, and writes
-   `glossary.topic_id` and `glossary.post_id` back into `languages/<lang>/tracking.json`.
+   The script starts a thread whose opening post points at the glossary, pins it, and writes
+   `glossary.topic_id` back into `languages/<lang>/tracking.json`.
    This first post is itself the announcement, so the reply step of "A glossary change
    (commit, push, reply)" (`global/workflow.md`) does not also apply here.
 
 5. **Report `languages/<lang>/tracking.json` as changed**, for the orchestrator to commit.
 
-**TODO(iHiD): the rights these scripts need on forum.exercism.org are unverified** (creating a
-category, editing its About post, creating and pinning a topic), and the parent i18n category
-did not exist when this was written. If a script reports a refusal, print exactly what it said
-and stop: it reports the HTTP status and the body. Never retry a forum write. See "What the
-forum API user needs" in `orchestrator.md`.
+If a script reports a refusal, print exactly what it said and stop: it reports the HTTP status and the error.
+Never retry a forum write.
+See "What the forum API user needs" in `orchestrator.md`.
 
 There is **no language stage and no engine to record**: DeepSeek translates every language, and
 a language's first content arrives as one full pass. The orchestrator adds the locale to
