@@ -6,6 +6,7 @@
 #
 # Usage:
 #   ./scripts/create-forum-welcome-thread <lang>
+#   ./scripts/create-forum-welcome-thread <lang> --check   # report only, create nothing
 #
 # Example:
 #   ./scripts/create-forum-welcome-thread pt-BR
@@ -23,6 +24,9 @@
 # Idempotent: if the language already has a thread with "start here" in its
 # title, it prints that thread and creates nothing.
 #
+# --check prints whether the welcome thread is on the forum and creates
+# nothing. It exits 0 when the thread is there and 1 when it isn't.
+#
 # Requires: curl, jq.
 
 set -euo pipefail
@@ -33,7 +37,9 @@ die() {
 }
 
 LANG="${1:-}"
-[ -n "$LANG" ] || die "usage: $(basename "$0") <lang>"
+MODE="${2:-}"
+[ -n "$LANG" ] || die "usage: $(basename "$0") <lang> [--check]"
+[ -z "$MODE" ] || [ "$MODE" = "--check" ] || die "unknown flag '$MODE'"
 
 # Guard against a spelled-out language name slipping in as $lang (e.g. "ukrainian"
 # instead of "uk"): this becomes the thread's locale on the live forum.
@@ -56,10 +62,11 @@ TITLE="[${LANGUAGE}] Want to help? Start here"
 found="$(forum_search_threads "$LANG" 'in:title "start here"')" || exit 1
 existing="$(jq -s -c 'map(select(.title | test("start here"; "i"))) | first // empty' <<<"$found")"
 if [ -n "$existing" ]; then
-  echo "the welcome thread already exists" >&2
-  echo "done (already exists): $(forum_thread_url "$(jq -r .slug <<<"$existing")" "$(jq -r .id <<<"$existing")")"
+  echo "present: the $LANG welcome thread is $(forum_thread_url "$(jq -r .slug <<<"$existing")" "$(jq -r .id <<<"$existing")")"
   exit 0
 fi
+echo "missing: the forum has no $LANG thread with \"start here\" in its title" >&2
+[ "$MODE" != "--check" ] || exit 1
 
 body="$(printf '%s\n' \
   "If you'd like to help translate Exercism to ${LANGUAGE} please add a comment here containing the following:" \

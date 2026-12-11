@@ -52,20 +52,12 @@ forum_thread_url() {
   printf '%s/forum/t/%s/%s%s\n' "$FORUM_BASE" "$1" "$2" "${3:+/$3}"
 }
 
-# forum_api <what-we-were-doing> <method> <path> [<json-body>]
+# forum_request <what-we-were-doing> <method> <path> [<json-body>]
 #
-# Calls <FORUM_API><path> and echoes the response body when the status is 2xx.
-# Otherwise it reports the status and the API's error and exits non-zero, so
-# `body="$(forum_api ...)" || exit 1` at the call site stops the script (`die`
-# has already written the message to stderr).
-#
-# A validation failure is a 400 with `error.errors`, and a refused action has
-# `error.type` and `error.message`. A rate limit is a bare 429, and a proxy or
-# Cloudflare error arrives as HTML. Each is reported with its status. A refusal
-# wrote nothing, but a timeout on a write may have written, which is why a
-# failed write is never retried without reading the thread first.
-forum_api() {
-  local what="$1" method="$2" path="$3" data="${4:-}" resp code body
+# Calls <FORUM_API><path> in the current shell and sets FORUM_STATUS and
+# FORUM_BODY. It stops the script only when no answer came back.
+forum_request() {
+  local what="$1" method="$2" path="$3" data="${4:-}" resp
   local args=(-sS -m 30 -X "$method" "${FORUM_AUTH[@]}" -H "Accept: application/json" -w $'\n%{http_code}')
   if [ -n "$data" ]; then
     args+=(-H "Content-Type: application/json" --data-binary "$data")
@@ -74,19 +66,31 @@ forum_api() {
   resp="$(curl "${args[@]}" "$FORUM_API$path")" ||
     die "$what: the request to $FORUM_API$path failed (timeout or network error). If it was a write, read the thread to see whether it landed before trying again."
 
-  code="${resp##*$'\n'}"
-  body="${resp%$'\n'*}"
-  [ "$resp" != "$code" ] || body=""
+  FORUM_STATUS="${resp##*$'\n'}"
+  FORUM_BODY="${resp%$'\n'*}"
+  [ "$resp" != "$FORUM_STATUS" ] || FORUM_BODY=""
+}
 
-  if [[ "$code" == 2* ]] && printf '%s' "$body" | jq -e . >/dev/null 2>&1; then
-    printf '%s' "$body"
-    return 0
-  fi
+# The `error.type` of the last answer, or nothing.
+forum_error_type() { printf '%s' "$FORUM_BODY" | jq -r '.error.type? // empty' 2>/dev/null || true; }
 
+# forum_ok: whether the last answer was a 2xx with a JSON body.
+forum_ok() { [[ "$FORUM_STATUS" == 2* ]] && printf '%s' "$FORUM_BODY" | jq -e . >/dev/null 2>&1; }
+
+# forum_fail <what-we-were-doing>
+#
+# Stops the script with the status and the API's error from the last answer.
+# A validation failure is a 400 with `error.errors`, and a refused action has
+# `error.type` and `error.message`. A rate limit is a bare 429, and a proxy or
+# Cloudflare error arrives as HTML. A refusal wrote nothing, but a timeout on a
+# write may have written, which is why a failed write is never retried without
+# reading the thread first.
+forum_fail() {
+  local what="$1" code="$FORUM_STATUS" body="$FORUM_BODY"
   if [ "$code" = "429" ]; then
     die "$what: the forum rate-limited the request (HTTP 429). Wait a minute, then check whether it landed before trying again."
   fi
-  if [ "$(printf '%s' "$body" | jq -r '.error.type? // empty' 2>/dev/null)" = "forum_invalid_locale" ]; then
+  if [ "$(forum_error_type)" = "forum_invalid_locale" ]; then
     die "$what: the forum refused the language (HTTP $code, forum_invalid_locale). The forum takes threads only for languages the website serves, and this language isn't served yet. Start its threads once the website serves it."
   fi
   if printf '%s' "$body" | jq -e '.error' >/dev/null 2>&1; then
@@ -94,6 +98,36 @@ forum_api() {
   fi
   die "$what: the forum returned HTTP ${code:-(none)} with a body that is not the API's JSON. First 500 bytes:
 $(printf '%s' "$body" | head -c 500)"
+}
+
+# forum_api <what-we-were-doing> <method> <path> [<json-body>]
+#
+# Echoes the response body when the answer is a 2xx. Otherwise it stops with
+# forum_fail, so `body="$(forum_api ...)" || exit 1` at the call site stops the
+# script (`die` has already written the message to stderr).
+forum_api() {
+  forum_request "$@"
+  forum_ok || forum_fail "$1"
+  printf '%s' "$FORUM_BODY"
+}
+
+# forum_thread_exists <thread-id>
+#
+# Succeeds if the thread is on the forum, and fails if the forum answers
+# 404 `forum_thread_not_found`. Any other answer stops the script.
+forum_thread_exists() {
+  forum_request "reading thread $1" GET "/threads/$1?page=1&per_page=1"
+  forum_ok && return 0
+  [ "$FORUM_STATUS" = "404" ] && [ "$(forum_error_type)" = "forum_thread_not_found" ] && return 1
+  forum_fail "reading thread $1"
+}
+
+# forum_require_glossary_thread <lang> <thread-id>
+#
+# Stops the script if the glossary thread tracked for <lang> isn't on the forum.
+forum_require_glossary_thread() {
+  forum_thread_exists "$2" ||
+    die "the glossary thread tracked for $1 (languages/$1/tracking.json glossary.topic_id $2) isn't on the forum. Run ./scripts/create-forum-glossary-post $1 to start a new one and record its id."
 }
 
 # forum_reply <thread-id> <markdown>

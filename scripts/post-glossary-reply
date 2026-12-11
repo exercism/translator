@@ -68,6 +68,8 @@ TOPIC_ID="$(jq -r '.glossary.topic_id // empty' "$TRACKING")"
 [ -n "$TOPIC_ID" ] && [ "$TOPIC_ID" != "null" ] ||
   die "no .glossary.topic_id for '$LANG_CODE' in $TRACKING: create the pinned thread first with ./scripts/create-forum-glossary-post $LANG_CODE"
 
+forum_require_glossary_thread "$LANG_CODE" "$TOPIC_ID"
+
 echo "Replying on the ${LANG_NAME} glossary thread ($TOPIC_ID) on $FORUM_BASE" >&2
 RESULT="$(forum_reply "$TOPIC_ID" "$BODY")" || exit 1
 echo "done: $RESULT"

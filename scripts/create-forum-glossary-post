@@ -5,6 +5,7 @@
 #
 # Usage:
 #   ./scripts/create-forum-glossary-post <lang>
+#   ./scripts/create-forum-glossary-post <lang> --check   # report only, create nothing
 #
 # Example:
 #   ./scripts/create-forum-glossary-post pt-BR
@@ -30,8 +31,13 @@
 # The body itself comes from ./scripts/glossary-post-body, which is its one home;
 # /update-guide-and-glossary reprints the same thing when refreshing the post.
 #
-# Idempotent: if a glossary thread is already tracked for this language in
-# languages/<lang>/tracking.json, exits without creating a duplicate.
+# Idempotent: if languages/<lang>/tracking.json tracks a glossary thread and the
+# forum has it, exits without creating a duplicate. If the forum answers that the
+# tracked thread doesn't exist, it starts a new one and records the new id. Any
+# other error stops the script and leaves tracking.json alone.
+#
+# --check prints whether the language's glossary thread is on the forum and
+# creates nothing. It exits 0 when the thread is there and 1 when it isn't.
 #
 # Requires: curl, jq.
 
@@ -40,7 +46,9 @@ set -euo pipefail
 die() { echo "error: $*" >&2; exit 1; }
 
 LANG="${1:-}"
-[ -n "$LANG" ] || die "usage: $(basename "$0") <lang>"
+MODE="${2:-}"
+[ -n "$LANG" ] || die "usage: $(basename "$0") <lang> [--check]"
+[ -z "$MODE" ] || [ "$MODE" = "--check" ] || die "unknown flag '$MODE'"
 
 # Guard against a spelled-out language name slipping in as $lang (e.g. "ukrainian"
 # instead of "uk"): this becomes the thread's locale on the live forum.
@@ -66,14 +74,18 @@ TRACKING="$ROOT/languages/$LANG/tracking.json"
 LANG_NAME="$(jq -r --arg l "$LANG" '.[$l] // empty' "$NAMES")"
 [ -n "$LANG_NAME" ] || die "locale '$LANG' not found in $NAMES: add it before running this script"
 
-# Exit early if already tracked.
-if [ -f "$TRACKING" ]; then
-  existing="$(jq -r '.glossary.topic_id // empty' "$TRACKING" 2>/dev/null || true)"
-  if [ -n "$existing" ]; then
-    echo "glossary thread already tracked for $LANG (thread $existing); skipping" >&2
+existing=""
+[ -f "$TRACKING" ] && existing="$(jq -r '.glossary.topic_id // empty' "$TRACKING")"
+if [ -n "$existing" ]; then
+  if forum_thread_exists "$existing"; then
+    echo "present: the $LANG glossary thread is $(forum_thread_url "$(jq -r .thread.slug <<<"$FORUM_BODY")" "$existing")"
     exit 0
   fi
+  echo "missing: the forum has no thread $existing, which tracking.json names as the $LANG glossary thread" >&2
+else
+  echo "missing: tracking.json names no $LANG glossary thread" >&2
 fi
+[ "$MODE" != "--check" ] || exit 1
 
 # The post is a pointer, not a copy of the table. The wording lives in exactly
 # one place, scripts/glossary-post-body, because the refresh path
@@ -96,7 +108,7 @@ BASE='{}'
 jq --argjson tid "$THREAD_ID" \
   '.glossary = ((.glossary // {}) + {
     topic_id: $tid,
-    ever_updated: ((.glossary // {}).ever_updated // false),
+    ever_updated: false,
     announced_through: ((.glossary // {}).announced_through // null),
     status: ((.glossary // {}).status // "")})' <<<"$BASE" >"$TRACKING.tmp"
 mv "$TRACKING.tmp" "$TRACKING"

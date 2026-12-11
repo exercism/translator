@@ -290,15 +290,18 @@ The forum doesn't limit how often a moderator writes, but the website still limi
 Every script that calls the forum reports the HTTP status and the error of a refusal and stops.
 The forum takes threads only for languages the website serves (the `served` list in `exercism/website`'s `config/i18n.json`), with the locale written exactly as there (`pt-BR`, not `pt-br`).
 For any other language, starting or searching a thread with its locale is refused (`forum_invalid_locale`), and the scripts say the language isn't served yet.
+If the forum answers that a language's tracked glossary thread doesn't exist (`forum_thread_not_found`), `post-glossary-reply` and `glossary-post-body` stop and say to run `create-forum-glossary-post <lang>`, which starts a new thread and records its id.
+`create-forum-glossary-post <lang> --check` and `create-forum-welcome-thread <lang> --check` say whether each thread is there, and create nothing.
 
 | Script | Calls (under `/api/v2/forum`) |
 |---|---|
 | `read-forum-thread`, `glossary-post-body --diff` | `GET /threads/<id>` |
 | `fetch-forum-topics` | `GET /search`, `GET /threads/<id>` |
 | `create-forum-welcome-thread` | `GET /search`, `POST /threads` |
-| `create-forum-glossary-post` | `POST /threads`, `PATCH /threads/<id>` (pin) |
+| `create-forum-glossary-post` | `GET /threads/<id>`, `POST /threads`, `PATCH /threads/<id>` (pin) |
 | `glossary-post-body --push` | `GET /threads/<id>`, `PATCH /posts/<id>` |
-| `reply-to-thread`, `post-glossary-reply` | `POST /threads/<id>/posts` |
+| `reply-to-thread` | `POST /threads/<id>/posts` |
+| `post-glossary-reply` | `GET /threads/<id>`, `POST /threads/<id>/posts` |
 | `heart-post` | `POST /posts/<id>/like`. The forum refuses a like on the user's own post. |
 
 The token lives in `.env` as `EXERCISM_FORUM_API_TOKEN`, and every request sends it, reads included.

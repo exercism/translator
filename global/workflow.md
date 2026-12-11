@@ -402,6 +402,7 @@ map either: there is no formal review process to record approvals from.
 
 It is written by the forum scripts and by the orchestrator, never by a translation pass.
 `topic_id` is `null` until `scripts/create-forum-glossary-post` has started the thread.
+If the forum answers that the thread named by `topic_id` doesn't exist, `scripts/post-glossary-reply` and `scripts/glossary-post-body` stop and say so, and `scripts/create-forum-glossary-post` starts a new thread and records its id.
 
 ## Forum posts are written in English
 
@@ -442,6 +443,7 @@ Each language has two threads of ours:
   `scripts/create-forum-welcome-thread <lang>` starts it.
 - **"[<Language> Review] Glossary"**, the pinned glossary thread.
   `scripts/create-forum-glossary-post <lang>` starts and pins it once the glossary is on GitHub, and records its id in `tracking.json`.
+  If `tracking.json` already names a thread the forum has, it creates nothing.
 
 Neither is run by a translation pass.
 Both post as `exercism-agent`, a moderator ("What the forum API user needs" in `orchestrator.md`).
@@ -502,9 +504,9 @@ quietly undone. Permission to commit and push does not extend to it. Draft the b
 If the orchestrator does not approve it, the change stays merged and undeclared, and the pass
 says so in its report.
 
-If a language has no `glossary.topic_id` (null or absent), say so in the report and stop at
-step 2 rather than opening a new thread; the pinned thread is created by
-`scripts/create-forum-glossary-post`.
+If a language has no `glossary.topic_id` (null or absent), or the forum doesn't have that
+thread, say so in the report and stop at step 2 rather than opening a new thread; the pinned
+thread is created by `scripts/create-forum-glossary-post`.
 
 ## Git belongs to the orchestrator
 

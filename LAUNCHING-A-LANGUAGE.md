@@ -138,12 +138,16 @@ Reviewers talk to us in two threads for the language, both in the forum's Transl
 The forum takes threads only for languages the website serves (the `served` list in `exercism/website`'s `config/i18n.json`), with the locale written exactly as there (`pt-BR`, not `pt-br`).
 So this step comes after the website pull request in step 6 has merged and deployed.
 Before then, both scripts stop with a message that the language isn't served yet.
-Most languages already have both threads, so check before starting either.
+Each script finds the thread the language already has and starts one only if there is none.
+With `--check`, it only says whether the thread is there (exit 0) or missing (exit 1), and creates nothing.
 
-- **The welcome thread**, "[<Language>] Want to help? Start here", where volunteers introduce themselves.
-  `./scripts/create-forum-welcome-thread <locale>` prints the language's existing welcome thread, or starts one if there is none.
-- **The pinned glossary thread**, "[<Language> Review] Glossary".
-  If `languages/<locale>/tracking.json` has no `glossary.topic_id`, run `./scripts/create-forum-glossary-post <locale>` once the glossary is on this repo's `main` on GitHub, and land the `tracking.json` it updates through a pull request.
+1. **The pinned glossary thread**, "[<Language> Review] Glossary".
+   Once the glossary is on this repo's `main` on GitHub, run `./scripts/create-forum-glossary-post <locale>`.
+   If the forum has the thread named by `glossary.topic_id` in `languages/<locale>/tracking.json`, the script prints it.
+   If `tracking.json` names no thread, or the forum answers that the named thread doesn't exist, the script starts and pins a new one and records its id.
+   Land the `tracking.json` it updates through a pull request.
+2. **The welcome thread**, "[<Language>] Want to help? Start here", where volunteers introduce themselves.
+   `./scripts/create-forum-welcome-thread <locale>` prints the language's thread with "start here" in its title, or starts one if there is none.
 
 ## 8. After launch
 
