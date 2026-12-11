@@ -139,7 +139,7 @@ export async function call({ apiKey, system, prompt, json = false }) {
         } catch {
           throw new Failure(`unparseable response from DeepSeek: ${payloadText.slice(0, 400)}`);
         }
-        const choice = payload.choices?.[0];
+        const choice = payload?.choices?.[0];
         if (!choice) throw new Failure(`no choice in the response: ${payloadText.slice(0, 400)}`);
         const text = choice.message?.content ?? "";
         const usage = usageOf(payload.usage ?? {});
