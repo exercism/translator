@@ -139,11 +139,12 @@ The forum takes threads only for languages the website serves (the `served` list
 So this step comes after the website pull request in step 6 has merged and deployed.
 Before then, both scripts stop with a message that the language isn't served yet.
 Each script finds the thread the language already has and starts one only if there is none.
-With `--check`, it only says whether the thread is there (exit 0) or missing (exit 1), and creates nothing.
+With `--check`, it only says whether the thread is there (exit 0) or missing (exit 1), and changes nothing.
+For the glossary thread, `--check` also reports a thread that is there but not pinned (`unpinned:`, exit 2).
 
 1. **The pinned glossary thread**, "[<Language> Review] Glossary".
    Once the glossary is on this repo's `main` on GitHub, run `./scripts/create-forum-glossary-post <locale>`.
-   If the forum has the thread named by `glossary.topic_id` in `languages/<locale>/tracking.json`, the script prints it.
+   If the forum has the thread named by `glossary.topic_id` in `languages/<locale>/tracking.json`, the script prints it, and pins it if it isn't pinned.
    If `tracking.json` names no thread, or the forum answers that the named thread doesn't exist, the script starts and pins a new one and records its id.
    Land the `tracking.json` it updates through a pull request.
 2. **The welcome thread**, "[<Language>] Want to help? Start here", where volunteers introduce themselves.

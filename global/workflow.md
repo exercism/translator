@@ -443,7 +443,7 @@ Each language has two threads of ours:
   `scripts/create-forum-welcome-thread <lang>` starts it.
 - **"[<Language> Review] Glossary"**, the pinned glossary thread.
   `scripts/create-forum-glossary-post <lang>` starts and pins it once the glossary is on GitHub, and records its id in `tracking.json`.
-  If `tracking.json` already names a thread the forum has, it creates nothing.
+  If `tracking.json` already names a thread the forum has, it creates nothing, and pins that thread if it isn't pinned.
 
 Neither is run by a translation pass.
 Both post as `exercism-agent`, a moderator ("What the forum API user needs" in `orchestrator.md`).

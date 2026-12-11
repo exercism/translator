@@ -32,12 +32,15 @@
 # /update-guide-and-glossary reprints the same thing when refreshing the post.
 #
 # Idempotent: if languages/<lang>/tracking.json tracks a glossary thread and the
-# forum has it, exits without creating a duplicate. If the forum answers that the
+# forum has it, it creates nothing. If that thread isn't pinned (thread show's
+# `is_pinned` is false), it pins it and says so. If the forum answers that the
 # tracked thread doesn't exist, it starts a new one and records the new id. Any
 # other error stops the script and leaves tracking.json alone.
 #
 # --check prints whether the language's glossary thread is on the forum and
-# creates nothing. It exits 0 when the thread is there and 1 when it isn't.
+# pinned, and changes nothing. It prints `present:` and exits 0 for a pinned
+# thread, `unpinned:` and exits 2 for a thread that isn't pinned, and `missing:`
+# and exits 1 for no thread.
 #
 # Requires: curl, jq.
 
@@ -78,7 +81,17 @@ existing=""
 [ -f "$TRACKING" ] && existing="$(jq -r '.glossary.topic_id // empty' "$TRACKING")"
 if [ -n "$existing" ]; then
   if forum_thread_exists "$existing"; then
-    echo "present: the $LANG glossary thread is $(forum_thread_url "$(jq -r .thread.slug <<<"$FORUM_BODY")" "$existing")"
+    URL="$(forum_thread_url "$(jq -r .thread.slug <<<"$FORUM_BODY")" "$existing")"
+    if [ "$(jq -r .thread.is_pinned <<<"$FORUM_BODY")" = "true" ]; then
+      echo "present: the $LANG glossary thread is $URL"
+      exit 0
+    fi
+    if [ "$MODE" = "--check" ]; then
+      echo "unpinned: the $LANG glossary thread is $URL"
+      exit 2
+    fi
+    forum_api "pinning thread $existing" PATCH "/threads/${existing}" '{"pinned": true}' >/dev/null || exit 1
+    echo "pinned: the $LANG glossary thread was not pinned, and is now: $URL"
     exit 0
   fi
   echo "missing: the forum has no thread $existing, which tracking.json names as the $LANG glossary thread" >&2

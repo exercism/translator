@@ -291,7 +291,8 @@ Every script that calls the forum reports the HTTP status and the error of a ref
 The forum takes threads only for languages the website serves (the `served` list in `exercism/website`'s `config/i18n.json`), with the locale written exactly as there (`pt-BR`, not `pt-br`).
 For any other language, starting or searching a thread with its locale is refused (`forum_invalid_locale`), and the scripts say the language isn't served yet.
 If the forum answers that a language's tracked glossary thread doesn't exist (`forum_thread_not_found`), `post-glossary-reply` and `glossary-post-body` stop and say to run `create-forum-glossary-post <lang>`, which starts a new thread and records its id.
-`create-forum-glossary-post <lang> --check` and `create-forum-welcome-thread <lang> --check` say whether each thread is there, and create nothing.
+`create-forum-glossary-post <lang>` also pins a tracked glossary thread that isn't pinned.
+`create-forum-glossary-post <lang> --check` and `create-forum-welcome-thread <lang> --check` say whether each thread is there (and, for the glossary thread, whether it is pinned), and change nothing.
 
 | Script | Calls (under `/api/v2/forum`) |
 |---|---|
