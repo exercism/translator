@@ -79,6 +79,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { Failure, ROOT, config, die, parseArgs } from "./lib/config.mjs";
 import { i18n } from "./lib/i18n.mjs";
+import { githubEnv } from "./lib/app-token.mjs";
 import { i18nGit, runUrl, scrub, websiteEnglish } from "./lib/i18n-push.mjs";
 import { attentionLabel, itemsWritten, pendingWrites, perLocaleCounts, untranslatedWords } from "./lib/issue-pass.mjs";
 import { catchUpRepo, catchUpTitle } from "./lib/issues.mjs";
@@ -98,7 +99,7 @@ function node(args, options = {}) {
 }
 
 function gh(args, env = {}) {
-  const result = spawnSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...env } });
+  const result = spawnSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: { ...githubEnv(), ...env } });
   return { ok: result.status === 0, out: result.stdout ?? "", error: scrub(result.stderr ?? "").trim().split("\n")[0] };
 }
 

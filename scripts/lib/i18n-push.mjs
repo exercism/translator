@@ -9,17 +9,17 @@
 // git runs in the i18n checkout and nowhere else. Source repos are read as
 // objects at a ref, and .source/ is managed by scripts/source-checkout.mjs.
 //
-// The push credential arrives as EXERCISM_I18N_PUSH_TOKEN, is never written to a
-// file this repo keeps, and is removed from everything this returns.
+// The push credential comes from scripts/lib/app-token.mjs, which mints a new
+// one when the current one is close to expiring. It is never written to a file
+// this repo keeps, and is removed from everything this returns.
 
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { Failure, config } from "./config.mjs";
-
-const PUSH_TOKEN = process.env.EXERCISM_I18N_PUSH_TOKEN || "";
+import { i18nToken, scrubTokens } from "./app-token.mjs";
 
 /** Text with the push credential taken out. */
-export const scrub = (text) => (PUSH_TOKEN ? String(text ?? "").split(PUSH_TOKEN).join("***") : String(text ?? ""));
+export const scrub = scrubTokens;
 
 /** The Actions run this is, for a report to point at. */
 export function runUrl() {
@@ -43,8 +43,9 @@ export function i18nGit(lib) {
   }
 
   function remote() {
-    if (!PUSH_TOKEN) throw new Failure("EXERCISM_I18N_PUSH_TOKEN is not set, so nothing can be pushed");
-    return `https://x-access-token:${PUSH_TOKEN}@github.com/${config().github.i18n_repo}.git`;
+    const token = i18nToken();
+    if (!token) throw new Failure("there is no token for exercism/i18n (neither the app's key nor EXERCISM_I18N_PUSH_TOKEN), so nothing can be pushed");
+    return `https://x-access-token:${token}@github.com/${config().github.i18n_repo}.git`;
   }
 
   /** Rebase onto main and push, retrying a non-fast-forward. */

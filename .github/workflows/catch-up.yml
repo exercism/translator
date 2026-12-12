@@ -59,7 +59,7 @@
 # ## Secrets and tokens
 #
 #   DEEPSEEK_API_KEY               the translation engine, a repository secret.
-#   EXERCISM_I18N_APP_PRIVATE_KEY  with EXERCISM_I18N_APP_ID, mints a token for
+#   EXERCISM_I18N_APP_PRIVATE_KEY  with EXERCISM_I18N_APP_ID, mints tokens for
 #                                  the Exercism i18n GitHub App, limited to
 #                                  exercism/i18n with Contents and Issues
 #                                  write, for the push and the catch-up
@@ -69,9 +69,10 @@
 #                                  repos' open PRs, because the app token above
 #                                  is limited to exercism/i18n.
 #
-# An installation token lasts an hour. It is minted after the sweep, just
-# before translating, and a run whose translating took longer than that would
-# fail at the push and be retried the next hour.
+# An installation token lasts an hour, and a run can translate for longer than
+# that. So the catch-up step is given the app's id and key, and
+# scripts/lib/app-token.mjs mints a token for exercism/i18n inside the run,
+# and a new one whenever the current one is close to expiring.
 
 name: Catch up
 
@@ -144,9 +145,9 @@ jobs:
           # the catch-up to the five singleton repos.
           [ "$COUNT" -ge 50 ] || { echo "::error::Only ${COUNT} track repos found. That is too few to be right, so this run is stopped."; exit 1; }
 
-      # scripts/catch-up.mjs can run the sweep itself, but here it is a step of
-      # its own so that the push token below, which lasts an hour, is not spent
-      # on it. A repo the sweep could not read is listed in its output, and
+      # scripts/catch-up.mjs can run the sweep itself. Here it runs as a step of
+      # its own, so its output sits apart from the translating in the log. A
+      # repo the sweep could not read is listed in its output, and
       # scripts/catch-up.mjs reports it, so the step never fails the run here.
       - name: Find what is untranslated
         working-directory: i18n
@@ -156,23 +157,14 @@ jobs:
           set -uo pipefail
           node scripts/sweep.mjs --tracks=../tracks.json --out=../sweep ${REPOS:+--repos="$REPOS"} || true
 
-      - name: Mint a token for exercism/i18n
-        id: app-token
-        uses: actions/create-github-app-token@v3
-        with:
-          app-id: ${{ vars.EXERCISM_I18N_APP_ID }}
-          private-key: ${{ secrets.EXERCISM_I18N_APP_PRIVATE_KEY }}
-          owner: exercism
-          repositories: i18n
-          permission-contents: write
-          permission-issues: write
-
+      # The script mints its own tokens for exercism/i18n from the app's key
+      # (scripts/lib/app-token.mjs), so a push after an hour still works.
       - name: Catch up
         working-directory: translator
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          EXERCISM_I18N_PUSH_TOKEN: ${{ steps.app-token.outputs.token }}
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          EXERCISM_I18N_APP_ID: ${{ vars.EXERCISM_I18N_APP_ID }}
+          EXERCISM_I18N_APP_PRIVATE_KEY: ${{ secrets.EXERCISM_I18N_APP_PRIVATE_KEY }}
           SOURCE_READ_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry-run }}
         run: |

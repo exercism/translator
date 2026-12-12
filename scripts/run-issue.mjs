@@ -66,8 +66,9 @@
 // It runs git in two places only: the i18n checkout (including its gitignored
 // .source/website, through that repo's scripts/source-checkout.mjs), and this
 // repo's gitignored .source/ (through scripts/source-checkout.mjs). The push
-// credential arrives as an environment variable, is not written to any file
-// this repo keeps, and is removed from everything printed.
+// credential comes from scripts/lib/app-token.mjs, which mints a new one when
+// the current one is close to expiring. It is not written to any file this repo
+// keeps, and is removed from everything printed.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -75,6 +76,7 @@ import { spawnSync } from "node:child_process";
 import { Failure, ROOT, config, parseArgs } from "./lib/config.mjs";
 import { i18n } from "./lib/i18n.mjs";
 import { STARTED } from "./lib/queue.mjs";
+import { githubEnv } from "./lib/app-token.mjs";
 import { i18nGit, runUrl, scrub, websiteEnglish } from "./lib/i18n-push.mjs";
 import { attentionLabel, commitMessage, overCapLabel, issueNumber, issueOutcome, issueScope, issueStillOpen, issueUrl, itemsWritten, pendingWrites, perLocaleCounts, readIssue, translateForIssue, untranslatedWords, validateArgs } from "./lib/issue-pass.mjs";
 
@@ -86,7 +88,7 @@ if (number === null) {
 }
 
 function gh(args) {
-  const result = spawnSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const result = spawnSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: githubEnv() });
   return { ok: result.status === 0, out: result.stdout ?? "", error: scrub(result.stderr ?? "").trim().split("\n")[0] };
 }
 
