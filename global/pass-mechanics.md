@@ -126,11 +126,20 @@ result fails a check after every attempt:
    byte. A file whose only changes are to code needs no call.
 2. **Line edits** (`scripts/lib/patch.mjs`), when the paragraphs do not line up. The model is
    sent the git diff of the English, and the new English and the current translation with
-   line numbers, and answers with only the lines that change. Each replaced line carries its
-   current text, and an edit whose text is on no line, or on more than one, when it is not on
-   the line named, is refused.
+   line numbers, and answers with only the lines that change.
+   Each edit names its line by number and carries that line's current text as a guard.
+   When the text is not on the line named, a model has usually lost count by a line or two.
+   If the text is on one other line, that line is used.
+   If it is on several (a code fence, a blank line), the number is shifted as much as the
+   nearest edit whose line is certain was shifted, and failing that, the nearest of them is
+   used.
+   An edit whose text is on no line, or on two lines equally near, is refused.
 3. **The whole file**, with the previous version beside it, as for any other translation. The
    summary counts these under `fellBack`.
+
+An edit that changes a large share of the file skips the first two and goes straight to the whole file, because an answer of edits would hold most of the file twice and take far longer.
+The share is the English diff's added and removed lines over the previous English's line count, so a changed line counts twice.
+When it is at least `engine.whole_file_share` in `config.json` (0.5), the summary counts the file under `rewritten`.
 
 The result of the first two goes through the same checks and code repair as a whole file. The
 summary counts files written each way (`paragraphs`, `lines`), and each run keeps what it
@@ -138,8 +147,9 @@ applied under `state/runs/<run>/patches/<locale>/`, so a person can read what ch
 
 The dry run, and so the issue word cap, counts only the words of the English paragraphs that
 will be sent, or for a file revised by line edits, the words on the diff's added prose lines
-(not code, and not lines that changed only in whitespace). A file revised with no call counts
-as a copy.
+(not code, and not lines that changed only in whitespace).
+A file translated whole because most of it changed is counted the same way as one revised by line edits, so the threshold does not change which issues wait for the word cap.
+A file revised with no call counts as a copy.
 
 ## Checking
 

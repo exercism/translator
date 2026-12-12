@@ -97,7 +97,7 @@ import { i18n } from "./lib/i18n.mjs";
 import { ROUTES, GAPS, SOURCES } from "./lib/routes.mjs";
 import { SYSTEM, approxTokens, catalogTail, fileTail, fixedPrefix, paragraphTail, patchTail } from "./lib/prompt.mjs";
 import { applyParagraphs, parseParagraphs, plan as paragraphPlan } from "./lib/paragraphs.mjs";
-import { applyEdits, parseEdits } from "./lib/patch.mjs";
+import { applyEdits, changedShare, parseEdits } from "./lib/patch.mjs";
 import { USD_PER_CACHE_HIT, USD_PER_CACHE_MISS, USD_PER_OUTPUT, addUsage, call, unfence } from "./lib/deepseek.mjs";
 import { checkMarkdown, englishWarnings, wordCount } from "./lib/checks.mjs";
 import { repairCode } from "./lib/repair.mjs";
@@ -337,15 +337,20 @@ async function translateContent({ lib, run, sourceId, name, repo, ref, sha, loca
 
       if (previous) counts.revised += 1;
 
-      // Edited English whose previous version this locale holds is revised by
-      // line edits (scripts/lib/patch.mjs). Only if that fails is the whole
-      // file translated, with the previous version beside it.
       // Edited English whose previous version this locale holds is revised,
       // not retranslated: first paragraph by paragraph (scripts/lib/paragraphs.mjs),
       // then, if the paragraphs do not line up or the answer is refused, by line
       // edits (scripts/lib/patch.mjs). Only if both fail is the whole file
-      // translated, with the previous version beside it. See "Revising an edited
-      // file" in global/pass-mechanics.md.
+      // translated, with the previous version beside it. An edit that changes a
+      // large share of the file goes straight to the whole file. See "Revising
+      // an edited file" in global/pass-mechanics.md.
+      const diff = previous ? englishDiff(lib, { repo, file, previous }) : null;
+      const share = previous ? changedShare(diff, previous.english) : 0;
+      const rewritten = share >= config().engine.whole_file_share;
+      if (rewritten) {
+        counts.rewritten += 1;
+        log(`${locale} ${file.path}: the English edit changed ${Math.round(share * 100)}% of its lines; translating the whole file`);
+      }
       const keep = (how, record, text, repaired = false) => {
         const kept = path.join(run.dir, "patches", locale, `${file.path}.${how}.json`);
         fs.mkdirSync(path.dirname(kept), { recursive: true });
@@ -367,7 +372,7 @@ async function translateContent({ lib, run, sourceId, name, repo, ref, sha, loca
         return true;
       };
 
-      if (previous) {
+      if (previous && !rewritten) {
         const planned = paragraphPlan({ previousEnglish: previous.english, english, translation: previous.translation });
         if (planned) {
           const tail = paragraphTail({ sourcePath: file.path, send: planned.send });
@@ -383,7 +388,6 @@ async function translateContent({ lib, run, sourceId, name, repo, ref, sha, loca
           log(`${locale} ${file.path}: paragraph revision refused (${result.reason}); trying line edits`);
         }
 
-        const diff = englishDiff(lib, { repo, file, previous });
         const tail = patchTail({ sourcePath: file.path, diff, english, translation: previous.translation });
         if (run.dryRun) {
           const sides = diffSides(diff, english);
@@ -397,7 +401,10 @@ async function translateContent({ lib, run, sourceId, name, repo, ref, sha, loca
       }
 
       const prompt = prefix + fileTail({ sourcePath: file.path, english, previous });
-      run.estimate(locale, type, { prefix, tail: prompt.slice(prefix.length), english });
+      // A file translated whole because most of it changed still counts only
+      // the diff's new prose words, as line edits would, so the threshold does
+      // not change which issues wait for the word cap.
+      run.estimate(locale, type, { prefix, tail: prompt.slice(prefix.length), ...(rewritten ? { english: diffSides(diff, english).added, echoed: english } : { english }) });
       if (run.dryRun) return;
 
       let reason = "";
@@ -907,7 +914,7 @@ async function main() {
     checker: [],
     usage: {},
     count(locale, type) {
-      return ((this.counts[locale] ??= {})[type] ??= { total: 0, held: 0, kept: 0, copied: 0, written: 0, repaired: 0, revised: 0, paragraphs: 0, lines: 0, fellBack: 0, skipped: 0, failed: 0 });
+      return ((this.counts[locale] ??= {})[type] ??= { total: 0, held: 0, kept: 0, copied: 0, written: 0, repaired: 0, revised: 0, paragraphs: 0, lines: 0, rewritten: 0, fellBack: 0, skipped: 0, failed: 0 });
     },
     estimate(locale, type, { prefix, tail, english, units = 1, echoed = "" }) {
       const row = ((this.estimates[locale] ??= {})[type] ??= { calls: 0, items: 0, words: 0, prefixTokens: approxTokens(SYSTEM + prefix), tailTokens: 0, textTokens: 0 });
@@ -999,6 +1006,7 @@ function report(summary, file) {
           (c.revised ? `  (${c.revised} with a previous version)` : "") +
           (c.paragraphs ? `  (${c.paragraphs} by paragraphs)` : "") +
           (c.lines ? `  (${c.lines} by line edits)` : "") +
+          (c.rewritten ? `  (${c.rewritten} mostly rewritten, so translated whole)` : "") +
           (c.fellBack ? `  (${c.fellBack} fell back to the whole file)` : "") +
           (!summary.dryRun && todo > 0 ? `  not attempted ${todo}` : "")
       );

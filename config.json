@@ -22,6 +22,10 @@
     "  Chunking is not built. deepseek-flash takes a 1M context and returns up to",
     "  384K output tokens, so 150000 leaves room for thinking; nothing in the corpus",
     "  is close to it.",
+    "  `whole_file_share` decides when an edited file is translated whole instead",
+    "  of revised by paragraphs or line edits: when the English diff's added and",
+    "  removed lines come to at least this share of the previous English's lines",
+    "  (scripts/lib/patch.mjs, changedShare). iHiD chose 0.5 (2026-12-12).",
     "",
     "i18n_repo: where translated output is written and whose checker is run.",
     "EXERCISM_I18N_REPO overrides it.",
@@ -65,7 +69,8 @@
     "concurrency": 1000,
     "attempts": 2,
     "catalog_batch_units": 40,
-    "max_text_tokens": 150000
+    "max_text_tokens": 150000,
+    "whole_file_share": 0.5
   },
   "i18n_repo": "../i18n",
   "github": {
