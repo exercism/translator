@@ -91,15 +91,23 @@ person runs it when an issue needs a human decision, such as a change above `con
 The loop acts as the Exercism i18n GitHub App (`exercism-i18n`), which is installed on every
 repo in the `exercism` organisation. Its id is the organisation variable `EXERCISM_I18N_APP_ID`
 and its private key the organisation secret `EXERCISM_I18N_APP_PRIVATE_KEY`, both visible to
-every repo. Each job mints a short-lived installation token with
-`actions/create-github-app-token`, limited to the repos and permissions that job needs:
+every repo. Each job mints short-lived installation tokens, limited to the repos and
+permissions that job needs:
 
 | Workflow | Repo | Permissions | For |
 | --- | --- | --- | --- |
 | `translate-issue.yml` | `exercism/i18n` | Contents write, Issues write | the push to `main`, the comments, the `needs-attention` and `over-cap` labels and the close |
+| `translate-issue.yml` | `exercism/i18n` | Issues write | listing the open issues as the run ends, and saying on one that its dispatch was dropped |
 | `translate-issue.yml` | `exercism/translator` | Contents write | the `repository_dispatch` that hands the queue to the next issue |
+| `catch-up.yml` | `exercism/i18n` | Contents write, Issues write | the pushes to `main` and the catch-up issues |
 | `retry-stale-issues.yml` | `exercism/i18n` | Issues write | listing the open issues, and saying on one that its dispatch was dropped |
 | `retry-stale-issues.yml` | `exercism/translator` | Contents write | the `repository_dispatch`, which `GITHUB_TOKEN` cannot raise in a way that starts a run |
+
+Most of these are minted by `actions/create-github-app-token` in the step that uses them.
+An installation token lasts an hour, and a translation run can take longer than that.
+So `scripts/run-issue.mjs` and `scripts/catch-up.mjs` are given the app's id and key, and mint their `exercism/i18n` tokens themselves through `scripts/lib/app-token.mjs`.
+They mint a new token whenever the current one is close to expiring, so the push at the end of a long run still works.
+The key is removed from their environment as they start, so no process they start can read it.
 
 So the comments, labels and closes on a queue issue are by `exercism-i18n[bot]`, and so are
 the commits on `exercism/i18n` `main` (`config.json` `github.commit_author`). `exercism/i18n`

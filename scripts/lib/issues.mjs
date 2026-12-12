@@ -49,6 +49,7 @@
 
 import { spawnSync } from "node:child_process";
 import { config } from "./config.mjs";
+import { githubEnv } from "./app-token.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
 
@@ -77,7 +78,7 @@ export function parseIssue(issue) {
 }
 
 function gh(args) {
-  const result = spawnSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const result = spawnSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: githubEnv() });
   if (result.status !== 0) return { ok: false, error: (result.stderr || "").trim().split("\n")[0].slice(0, 200) };
   return { ok: true, out: result.stdout };
 }

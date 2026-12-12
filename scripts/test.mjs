@@ -15,8 +15,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
+import http from "node:http";
+import { spawn, spawnSync } from "node:child_process";
 import { ROOT, config } from "./lib/config.mjs";
+import { PERMISSIONS, REFRESH_MINUTES, appJwt, needsRefresh, tokenRequest } from "./lib/app-token.mjs";
 import { i18n } from "./lib/i18n.mjs";
 import { checkMarkdown, codeSpans, englishWarnings, fencedBlocks, wordCount } from "./lib/checks.mjs";
 import { repairCode } from "./lib/repair.mjs";
@@ -308,7 +311,7 @@ await test("the workflows use the app's tokens, each limited to named repos and 
     const text = fs.readFileSync(path.join(ROOT, ".github", "workflows", name), "utf8");
     assert.ok(!/secrets\.EXERCISM_[A-Z_]*_PAT\b/.test(text), `${name} still uses a personal access token`);
     const mints = text.split("uses: actions/create-github-app-token@").slice(1).map((rest) => rest.split(/\n\s*\n/)[0]);
-    assert.ok(mints.length > 0, `${name} mints no app token`);
+    assert.ok(mints.length > 0 || /EXERCISM_I18N_APP_PRIVATE_KEY: \$\{\{ secrets\.EXERCISM_I18N_APP_PRIVATE_KEY \}\}/.test(text), `${name} mints no app token`);
     for (const mint of mints) {
       assert.match(mint, /app-id: \$\{\{ vars\.EXERCISM_I18N_APP_ID \}\}/, name);
       assert.match(mint, /private-key: \$\{\{ secrets\.EXERCISM_I18N_APP_PRIVATE_KEY \}\}/, name);
@@ -346,6 +349,106 @@ await test("a catch-up issue from another author, without the label, or with a l
   assert.match(parseCatchUpIssue(catchUpIssue({ title: "Catch up evil/cpp" })).reason, /title/);
   assert.match(parseCatchUpIssue(catchUpIssue({ title: "Catch up exercism/ruby" })).reason, /disagree/);
   assert.match(parseCatchUpIssue(catchUpIssue({ body: "| Repo | exercism/cpp |\n| Run | latest |\n" })).reason, /run id/);
+});
+
+// --------------------------------------------------------------- app-token ---
+
+const workflowSteps = (name) => fs.readFileSync(path.join(ROOT, ".github", "workflows", name), "utf8").split(/\n      - /).slice(1);
+
+await test("the long-running scripts mint their own tokens, and no later step reuses one minted before them", () => {
+  for (const [name, script] of [["translate-issue.yml", "scripts/run-issue.mjs"], ["catch-up.yml", "scripts/catch-up.mjs"]]) {
+    const steps = workflowSteps(name);
+    const at = steps.findIndex((step) => step.includes(`node ${script}`));
+    assert.ok(at >= 0, `${name} does not run ${script}`);
+    assert.match(steps[at], /EXERCISM_I18N_APP_ID: \$\{\{ vars\.EXERCISM_I18N_APP_ID \}\}/, name);
+    assert.match(steps[at], /EXERCISM_I18N_APP_PRIVATE_KEY: \$\{\{ secrets\.EXERCISM_I18N_APP_PRIVATE_KEY \}\}/, name);
+    assert.doesNotMatch(steps[at], /EXERCISM_I18N_PUSH_TOKEN|GH_TOKEN: \$\{\{ steps\./, `${name} hands ${script} a token that expires in an hour`);
+    const mintedBefore = steps.slice(0, at).filter((step) => step.includes("create-github-app-token")).map((step) => /^\s*id: (\S+)/m.exec(step)?.[1]).filter(Boolean);
+    for (const id of mintedBefore) {
+      assert.ok(!steps.slice(at).some((step) => step.includes(`steps.${id}.outputs.token`)), `${name} uses the token from ${id} after ${script} has run`);
+    }
+  }
+});
+
+await test("a minted token is limited to exercism/i18n with Contents and Issues write", () => {
+  assert.equal(config().github.i18n_repo, "exercism/i18n");
+  assert.deepEqual(tokenRequest("exercism/i18n"), { repositories: ["i18n"], permissions: { contents: "write", issues: "write" } });
+  assert.ok(Object.isFrozen(PERMISSIONS));
+});
+
+await test("a token is replaced once it has less than the margin left", () => {
+  const now = Date.parse("2026-12-11T23:00:00Z");
+  assert.equal(needsRefresh(null, now), true);
+  assert.equal(needsRefresh({ expiresAt: now + (REFRESH_MINUTES + 1) * 60_000 }, now), false);
+  assert.equal(needsRefresh({ expiresAt: now + (REFRESH_MINUTES - 1) * 60_000 }, now), true);
+  assert.equal(needsRefresh({ expiresAt: now - 1 }, now), true);
+});
+
+const appKeys = crypto.generateKeyPairSync("rsa", { modulusLength: 2048, publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs1", format: "pem" } });
+
+const jwtParts = (jwt) => {
+  const [header, payload, signature] = jwt.split(".");
+  return { header: JSON.parse(Buffer.from(header, "base64url")), payload: JSON.parse(Buffer.from(payload, "base64url")), signed: `${header}.${payload}`, signature: Buffer.from(signature, "base64url") };
+};
+
+await test("the app's JWT is signed with its key, names the app and lasts ten minutes", () => {
+  const now = Date.parse("2026-12-11T23:00:00Z");
+  const jwt = jwtParts(appJwt("123", appKeys.privateKey, now));
+  assert.deepEqual(jwt.header, { alg: "RS256", typ: "JWT" });
+  assert.deepEqual(jwt.payload, { iat: now / 1000 - 60, exp: now / 1000 + 540, iss: "123" });
+  assert.ok(crypto.verify("RSA-SHA256", Buffer.from(jwt.signed), appKeys.publicKey, jwt.signature));
+});
+
+await test("a script mints a new token once the last is near expiry, and keeps the key from the processes it starts", async () => {
+  const requests = [];
+  let minted = 0;
+  const server = http.createServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => { body += chunk; });
+    request.on("end", () => {
+      requests.push({ method: request.method, url: request.url, authorization: request.headers.authorization, body });
+      response.setHeader("Content-Type", "application/json");
+      if (request.url === "/repos/exercism/i18n/installation") return response.end(JSON.stringify({ id: 42 }));
+      minted += 1;
+      // The first token is already inside the margin, so the next call mints again.
+      const expires = new Date(Date.now() + (minted === 1 ? 5 : 60) * 60_000).toISOString();
+      response.end(JSON.stringify({ token: `ghs_fake${minted}`, expires_at: expires }));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const api = `http://127.0.0.1:${server.address().port}`;
+
+  const subject = `
+    import { spawnSync } from "node:child_process";
+    import { githubEnv, i18nToken, scrubTokens } from ${JSON.stringify(path.join(ROOT, "scripts", "lib", "app-token.mjs"))};
+    const first = i18nToken();
+    const second = githubEnv().GH_TOKEN;
+    const third = i18nToken();
+    const child = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.env.EXERCISM_I18N_APP_PRIVATE_KEY ?? 'absent'))"], { encoding: "utf8" });
+    process.stdout.write(JSON.stringify({ first, second, third, inherited: child.stdout, scrubbed: scrubTokens("a ghs_fake1 b ghs_fake2") }));
+  `;
+  const env = { PATH: process.env.PATH, EXERCISM_I18N_APP_ID: "123", EXERCISM_I18N_APP_PRIVATE_KEY: appKeys.privateKey, GITHUB_API_URL: api };
+  const out = await new Promise((resolve) => {
+    const child = spawn(process.execPath, ["--input-type=module", "-e", subject], { env });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("close", (status) => resolve({ status, stdout, stderr }));
+  });
+  server.close();
+
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout), { first: "ghs_fake1", second: "ghs_fake2", third: "ghs_fake2", inherited: "absent", scrubbed: "a *** b ***" });
+  const posts = requests.filter((one) => one.method === "POST");
+  assert.equal(posts.length, 2);
+  for (const post of posts) {
+    assert.equal(post.url, "/app/installations/42/access_tokens");
+    assert.deepEqual(JSON.parse(post.body), tokenRequest("exercism/i18n"));
+    const jwt = jwtParts(post.authorization.replace(/^Bearer /, ""));
+    assert.equal(jwt.payload.iss, "123");
+    assert.ok(crypto.verify("RSA-SHA256", Buffer.from(jwt.signed), appKeys.publicKey, jwt.signature));
+  }
 });
 
 // --------------------------------------------------------------- run-issue ---
