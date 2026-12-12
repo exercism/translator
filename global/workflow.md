@@ -68,7 +68,7 @@ terms" above.
 
 Which rows are protected is recorded in **`languages/<lang>/glossary-notes.md`**, the
 language's decision log. It records what changed, why, who decided it, and where (the forum
-topic or post). A glossary row holds a decision; the notes hold the reasoning, which is what
+thread or post). A glossary row holds a decision; the notes hold the reasoning, which is what
 a later pass actually needs in order to know whether it may touch that row.
 
 The file is **append-only and reverse-chronological**, newest entry first, and every entry
@@ -134,7 +134,7 @@ who speaks the language has ever checked. Write them knowing native speakers wil
   the meaning of the Notes. If such a row looks wrong, leave it exactly as it is and raise it:
   surface it in the pass report and, where the pass has a forum thread in hand, as a question
   on that thread. It changes only once a human agrees, and that agreement is logged with the
-  topic where it happened.
+  thread where it happened.
 - **Record a confirmation** when a native speaker confirms an existing row on the forum. The
   rendering does not move, but the row becomes protected, which is a real glossary change: log
   it and follow "A glossary change (commit, push, reply)" below.
@@ -153,7 +153,7 @@ Two more rules bind a pass that writes a **family** file. **Default a new term t
 file**; only move it up to the family file once it is confirmed identical across every locale
 in the family, not merely assumed to be. And treat any edit to a family file as affecting
 **every** sibling locale, not just the one in front of you: reply on each sibling's pinned
-topic, per "A glossary change" below.
+thread, per "A glossary change" below.
 `/bootstrap-language` for a new locale of an existing family only researches and drafts that
 locale's delta; it does not re-litigate the family's shared content unless there is a specific
 reason to think it is wrong for the new locale too.
@@ -389,25 +389,20 @@ map either: there is no formal review process to record approvals from.
 
 ```json
 {
-  "category_slug": "i18n-hu",
-  "category_id": null,
   "glossary": {
     "topic_id": null,
-    "post_id": null,
     "ever_updated": false,
     "announced_through": null
   }
 }
 ```
 
-- `category_slug` / `category_id`: that language's subcategory under the parent i18n category.
-- `glossary` holds the pinned glossary thread: its `topic_id` and `post_id`, whether the OP has
-  `ever_updated`, and how far its changes have been `announced_through` (the heading of the
-  newest decision-log entry already posted).
+- `glossary` holds the pinned glossary thread: its id (`topic_id`, the number at the end of the thread's URL), whether the opening post has `ever_updated`, and how far its changes have been `announced_through` (the heading of the newest decision-log entry already posted).
+  The glossary post is the thread's opening post, post number 1, so no post id is stored.
 
-It is written by the forum scripts and by the orchestrator, never by a translation pass. Every
-id is `null` until the forum category exists: see "What the forum API user needs" in
-`orchestrator.md`.
+It is written by the forum scripts and by the orchestrator, never by a translation pass.
+`topic_id` is `null` until `scripts/create-forum-glossary-post` has started the thread.
+If the forum answers that the thread named by `topic_id` doesn't exist, `scripts/post-glossary-reply` and `scripts/glossary-post-body` stop and say so, and `scripts/create-forum-glossary-post` starts a new thread and records its id.
 
 ## Forum posts are written in English
 
@@ -420,10 +415,10 @@ Two reasons, and both are hard:
 - **The owner has to be able to read everything that goes out.** A post in Hungarian is a
   post he cannot check before or after it lands, and forum posts are the one genuinely
   irreversible thing this repo does.
-- **It matches the rest of the forum.** forum.exercism.org is an English-language forum:
-  category names, thread titles (see "Naming a thread") and everything around a translation
-  category are English, and reviewers are already reading it. A post that switches language
-  mid-category reads as a different forum.
+- **It matches the rest of the forum.** Exercism's forum is an English-language forum:
+  category names, thread titles (see "Naming a thread") and every other thread in the
+  Translation category are English, and reviewers are already reading it.
+  A post that switches language mid-thread reads as a different forum.
 
 The one exception is **quoted material**: the specific words under discussion stay in the
 target language inside an otherwise English post, because they are the thing being asked
@@ -436,29 +431,37 @@ target-language one reads like a translation, and asks its questions at one remo
 
 ## The forum
 
-Structured like Jiki's: **a parent i18n category, one subcategory per language** (slug
-`i18n-<locale, lowercased>`), and in each subcategory a **pinned glossary topic**.
-`scripts/create-forum-language-category` makes a subcategory and its pinned "Want to Help"
-topic; `scripts/create-forum-glossary-post` makes the pinned glossary topic and records its
-ids in `tracking.json`. Neither is run by a translation pass, and **both need rights on
-forum.exercism.org that have not been verified** (`orchestrator.md`).
+Every thread about translating Exercism is in one category, Bugs, problems and questions › Translation (https://exercism.org/forum/support/translation, key `support_translation` in `config.json` `forum.category_id`).
+The forum has a fixed set of categories, so there is no category per language.
+A thread about one language says so through its `locale`, and the scripts search and start threads by locale.
+The forum takes threads only for languages the website serves (the `served` list in `exercism/website`'s `config/i18n.json`), with the locale written exactly as there (`pt-BR`, not `pt-br`).
+A language's threads are therefore started once the website serves it (step 7 of `LAUNCHING-A-LANGUAGE.md`).
+
+Each language has two threads of ours:
+
+- **"[<Language>] Want to help? Start here"**, where volunteers introduce themselves.
+  `scripts/create-forum-welcome-thread <lang>` starts it.
+- **"[<Language> Review] Glossary"**, the pinned glossary thread.
+  `scripts/create-forum-glossary-post <lang>` starts and pins it once the glossary is on GitHub, and records its id in `tracking.json`.
+  If `tracking.json` already names a thread the forum has, it creates nothing, and pins that thread if it isn't pinned.
+
+Neither is run by a translation pass.
+Both post as `exercism-agent`, a moderator ("What the forum API user needs" in `orchestrator.md`).
 
 ### Naming a thread
 
 Every thread we open that asks a language's speakers to look at something is titled
 **`[<Language> Review] <what>`**, using the English language name from
-`languages/names.json`: `[Hungarian Review] Glossary`. A category then reads as a list of
+`languages/names.json`: `[Hungarian Review] Glossary`. The Translation category then reads as a list of
 things waiting for a look, and a reply notification says which language it is about without
 anyone opening it. `scripts/create-forum-glossary-post` builds its title this way.
 
 ### Feedback arrives in threads reviewers start
 
-Feedback always lands in the **language's own category**, never in a thread shared across
-languages: a Turkish speaker cannot act on a report about Greek. We open exactly one thread
-per language, the glossary's. Everything else is a thread a reviewer starts when they have
-something to say about a page they were reading, and we act on it wherever it was posted.
-Only the glossary thread is pinned: a category that pins everything has pinned nothing, and a
-term agreed there is fixed everywhere at once.
+Feedback lands in a thread about one language, never in a thread shared across languages: a Turkish speaker cannot act on a report about Greek.
+Besides the welcome thread, we open exactly one thread per language, the glossary's.
+Everything else is a thread a reviewer starts when they have something to say about a page they were reading, and we act on it wherever it was posted.
+Only the glossary thread is pinned: a category that pins everything has pinned nothing, and a term agreed there is fixed everywhere at once.
 
 ### A glossary change (commit, push, reply)
 
@@ -473,7 +476,7 @@ Three steps, in order, none optional:
 2. **Push.** The pinned post **links to the glossary file on GitHub** rather than carrying
    the table (`scripts/glossary-post-body` says why), so until the pull request merges the
    link still shows the old terms and nothing has changed for anyone reading it.
-3. **Reply on the pinned glossary topic.** Run `/announce-glossary-change <lang>`, which
+3. **Reply on the pinned glossary thread.** Run `/announce-glossary-change <lang>`, which
    works out what is new from the language's decision log, drafts the reply, and posts it
    once the orchestrator has approved the body:
 
@@ -492,7 +495,7 @@ Three steps, in order, none optional:
    previously unconfirmed row so a native speaker can object. Keep it short; the file is the
    detail.
 
-   For a family-file change, reply on **each** sibling locale's pinned topic, since the
+   For a family-file change, reply on **each** sibling locale's pinned thread, since the
    decision now binds all of them.
 
 **The orchestrator approves the reply body before it is posted, always.** A forum post is
@@ -501,9 +504,9 @@ quietly undone. Permission to commit and push does not extend to it. Draft the b
 If the orchestrator does not approve it, the change stays merged and undeclared, and the pass
 says so in its report.
 
-If a language has no `glossary.topic_id` (null or absent), say so in the report and stop at
-step 2 rather than opening a new topic; the pinned topic is created by
-`scripts/create-forum-glossary-post`.
+If a language has no `glossary.topic_id` (null or absent), or the forum doesn't have that
+thread, say so in the report and stop at step 2 rather than opening a new thread; the pinned
+thread is created by `scripts/create-forum-glossary-post`.
 
 ## Git belongs to the orchestrator
 

@@ -132,7 +132,25 @@ One thing that might: a locale whose script Poppins does not cover (Greek, Cyril
 Hebrew, Thai, CJK) needs its glyphs added to `app/css/fonts.css` by `unicode-range`, and the
 preload list in `ApplicationController#set_link_header` updated to match.
 
-## 7. After launch
+## 7. Make sure the language has its forum threads
+
+Reviewers talk to us in two threads for the language, both in the forum's Translation category with the language's locale ("The forum" in `global/workflow.md`).
+The forum takes threads only for languages the website serves (the `served` list in `exercism/website`'s `config/i18n.json`), with the locale written exactly as there (`pt-BR`, not `pt-br`).
+So this step comes after the website pull request in step 6 has merged and deployed.
+Before then, both scripts stop with a message that the language isn't served yet.
+Each script finds the thread the language already has and starts one only if there is none.
+With `--check`, it only says whether the thread is there (exit 0) or missing (exit 1), and changes nothing.
+For the glossary thread, `--check` also reports a thread that is there but not pinned (`unpinned:`, exit 2).
+
+1. **The pinned glossary thread**, "[<Language> Review] Glossary".
+   Once the glossary is on this repo's `main` on GitHub, run `./scripts/create-forum-glossary-post <locale>`.
+   If the forum has the thread named by `glossary.topic_id` in `languages/<locale>/tracking.json`, the script prints it, and pins it if it isn't pinned.
+   If `tracking.json` names no thread, or the forum answers that the named thread doesn't exist, the script starts and pins a new one and records its id.
+   Land the `tracking.json` it updates through a pull request.
+2. **The welcome thread**, "[<Language>] Want to help? Start here", where volunteers introduce themselves.
+   `./scripts/create-forum-welcome-thread <locale>` prints the language's thread with "start here" in its title, or starts one if there is none.
+
+## 8. After launch
 
 Reviewer corrections arrive on the forum. `/action-forum-post` turns a thread into glossary,
 guide and file fixes, `/fix-translation` applies fixes to translated files, and

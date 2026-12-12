@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+#
+# read-forum-thread: print a whole forum thread as JSON, every post included.
+#
+# Usage:
+#   ./scripts/read-forum-thread <thread_id-or-url>
+#
+# Examples:
+#   ./scripts/read-forum-thread 85372
+#   ./scripts/read-forum-thread https://exercism.org/forum/t/wrong-accusative-case-suffix-on-the-word-exercism/85372/3
+#
+# Prints `{locale, thread, posts}`. `locale` is the language the thread is for
+# (null for a thread about no one language). `thread` is the thread as the API
+# gives it, and `posts` is every post in post number order. Each post has its
+# `id` (for ./scripts/heart-post), its `number` in the thread, its `author`
+# (`author.handle`), `content_markdown`, `created_at` and `reply_to_post_number`.
+#
+# Reads the token from the repo .env: EXERCISM_API_TOKEN (the forum's
+# address is config.json `forum.base`).
+#
+# Requires: curl, jq.
+
+set -euo pipefail
+
+die() { echo "error: $*" >&2; exit 1; }
+
+ARG="${1:-}"
+[ -n "$ARG" ] || die "usage: $(basename "$0") <thread_id-or-url>"
+
+# A thread URL is .../forum/t/<slug>/<id>[/<post number>].
+if [[ "$ARG" =~ ^[0-9]+$ ]]; then
+  THREAD_ID="$ARG"
+elif [[ "$ARG" =~ /forum/t/[^/]+/([0-9]+) ]]; then
+  THREAD_ID="${BASH_REMATCH[1]}"
+else
+  die "'$ARG' is neither a thread id nor a thread URL (.../forum/t/<slug>/<id>)"
+fi
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+# Shared forum plumbing; see the header of that file.
+. "$ROOT/scripts/lib/forum-api.sh"
+forum_init
+
+forum_read_thread "$THREAD_ID"

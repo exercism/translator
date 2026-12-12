@@ -1,7 +1,7 @@
 ---
-description: Action a forum feedback topic. Turn a native speaker's correction into glossary and guide changes, and fixes to the files it names
-argument-hint: <topic-id-or-url> [lang]
-arguments: topic lang
+description: Action a forum feedback thread. Turn a native speaker's correction into glossary and guide changes, and fixes to the files it names
+argument-hint: <thread-id-or-url> [lang]
+arguments: thread lang
 allowed-tools: Read, Write, Edit, Glob, Bash
 model: opus
 effort: medium
@@ -21,29 +21,25 @@ This is **thin plumbing plus a human gate**. All translation rules live in the c
 files below; do not restate or reinvent them. Nothing is written to a glossary without the
 operator's agreement (see `global/workflow.md`).
 
-- `$topic` = a forum topic id (e.g. `239`) or a full topic URL
-- `$lang` = optional language code. If omitted, infer it from the topic's category
-  (`i18n-<lang>`).
+- `$thread` = a forum thread id (e.g. `239`) or a full thread URL
+  (`https://exercism.org/forum/t/<slug>/<id>`)
+- `$lang` = optional language code. If omitted, it is the thread's `locale`.
 - Raw arguments: `$ARGUMENTS`
 
-If `$topic` is missing, stop and ask.
+If `$thread` is missing, stop and ask.
 
-## Step 1: Fetch the topic
+## Step 1: Fetch the thread
 
-Credentials live in this repo's `.env` (`FORUM_BASE`, `DISCOURSE_API_KEY`,
-`DISCOURSE_API_USERNAME`). Load them and pull the whole thread:
+Read the whole thread with the script, never a hand-built API call:
 
 ```bash
-set -a; . ./.env; set +a
-TID="<numeric id from $topic>"
-curl -sSL -m 20 -H "Api-Key: $DISCOURSE_API_KEY" -H "Api-Username: $DISCOURSE_API_USERNAME" \
-  "$FORUM_BASE/t/${TID}.json"
+./scripts/read-forum-thread "$thread"
 ```
 
-Read every post in `post_stream.posts`. If `post_stream.stream` lists more ids than are
-included, fetch the rest via `"$FORUM_BASE/t/${TID}/posts.json?post_ids[]=..."` (batches of
-20), same as `scripts/fetch-forum-topics`. Determine the language from the topic's
-`category_id` (map it to the `i18n-<lang>` slug) unless `$lang` was given.
+It prints `{locale, thread, posts}`, with every post in order.
+Read every post's `content_markdown`.
+Unless `$lang` was given, the language is the thread's `locale`.
+If `locale` is null, work it out from the thread, and if that is unclear, stop and ask.
 
 ## Step 2: Identify what the feedback is about
 
@@ -121,7 +117,7 @@ Once agreed:
   Follow "Glossary writes are additive" in `global/workflow.md` for what may be corrected
   and what is protected. Read `languages/<lang>/glossary-notes.md` before changing any
   existing row, and append an entry to it after: what changed, why, that this thread
-  (`t/$topic`) settled it, and which terms it covers.
+  (its URL) settled it, and which terms it covers.
 - **Correct the files the thread is about, in place.** For each one, follow
   `.claude/commands/fix-translation.md` from its Step 3: edit the file Step 2 found, make the
   reviewer's corrections and nothing else, and finish with the check in "Checking a hand
@@ -153,17 +149,17 @@ automatically; show each body and post only what the operator confirms.
    published, not instantly. Post with the reply script, never a hand-built API call:
 
    ```bash
-   ./scripts/reply-to-thread <topic-id> <body-file>
+   ./scripts/reply-to-thread <thread-id> <body-file>
    ```
 
-2. **The pinned glossary topic**, if any glossary row changed. Required, per "A glossary
+2. **The pinned glossary thread**, if any glossary row changed. Required, per "A glossary
    change (commit, push, reply)" in `global/workflow.md`, which says what the body covers.
    It goes up only AFTER the orchestrator has pushed this repo, or its link shows the old terms.
-   Reply on every sibling locale's topic if a family file changed:
+   Reply on every sibling locale's thread if a family file changed:
 
    ```bash
    ./scripts/post-glossary-reply <lang> <body-file>
    ```
 
-   If `$topic` already **is** this language's `glossary.topic_id`, one reply covers both; do
+   If `$thread` already **is** this language's `glossary.topic_id`, one reply covers both; do
    not post twice.

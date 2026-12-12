@@ -19,7 +19,6 @@ state/fix/
 # Monitor locks and the rolling log stay local; the queues themselves are committed.
 state/*.lock
 state/*.log
-state/forum-monitor.pages.*
 
 # Scratch working files.
 scratch/

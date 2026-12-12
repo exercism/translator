@@ -149,4 +149,4 @@ Rows are only ever added. A pass appends agreed rows and never overwrites or del
 existing one. `languages/<lang>/glossary-notes.md`, the language's append-only decision log,
 records which rows are protected. An agreed change is finished once it has been committed,
 merged (the pinned forum post links to the file on GitHub) and announced as a reply on that
-language's pinned glossary topic.
+language's pinned glossary thread.

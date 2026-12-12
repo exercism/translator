@@ -3,7 +3,7 @@
 ## 2026-09-26: A "was deleted" message uses „törlődött” (no glossary row)
 
 **Reported by BNAndras (native status not known), on forum topic 86131
-(https://forum.exercism.org/t/86131, post 195262).** Asked whether „Ez az iteráció törölve
+(https://exercism.org/forum/t/passive-voice-in-profile-settings-saved-message/86131, post 195262).** Asked whether „Ez az iteráció törölve
 lett” should change in the same way as „A profilod mentve lett”, BNAndras answered „Az
 iteráció törlődött”. The guide bullet generalises this one answer to every "was deleted" or
 "has been deleted" message. That generalisation is an agent's reading, and no native speaker
@@ -21,7 +21,7 @@ has confirmed it as a rule.
 ## 2026-09-26: A "has been saved" message uses „elmentve” (no glossary row)
 
 **Reported by BNAndras (native status not known), on forum topic 86131
-(https://forum.exercism.org/t/86131, post 195229).** BNAndras reported that the profile
+(https://exercism.org/forum/t/passive-voice-in-profile-settings-saved-message/86131, post 195229).** BNAndras reported that the profile
 settings success message „A profilod mentve lett” uses an awkward passive that sounds as if
 the profile had been rescued from danger, and recommended „A profilod elmentve”, a
 participle whose „el-” prefix marks the saving as completed. An agent agreed. The guide
@@ -49,7 +49,7 @@ A native speaker may correct the wording of the example.
 ## 2026-09-24: A counted group of people is „és még 3-an”, confirmed second-hand (no glossary row)
 
 **Reported by BNAndras (native status not known), on forum topic 85570
-(https://forum.exercism.org/t/85570/4), in post 4.** BNAndras relayed that a native
+(https://exercism.org/forum/t/grammatical-issues-with-published-kozzetett-on-new-on-exercism/85570/4), in post 4.** BNAndras relayed that a native
 Hungarian-English translator, who is not named, agreed that „és még 3-an” is correct,
 because „még” marks the three people as a group separate from the named ones, and that
 „és 3-an” was too loose. The confirmation is second-hand: it comes from BNAndras, not from
@@ -61,7 +61,7 @@ the translator directly.
 ## 2026-09-24: Verb agreement in the "New on Exercism" feed, lists and counted groups (no glossary row)
 
 **Reported by BNAndras (native status not known), on forum topic 85570
-(https://forum.exercism.org/t/85570, post 193645).** BNAndras reported that the feed's
+(https://exercism.org/forum/t/grammatical-issues-with-published-kozzetett-on-new-on-exercism/85570, post 193645).** BNAndras reported that the feed's
 "published a new Exercise/Concept" lines read „We közzétett” when no author is listed and
 „juhlig, iHiD, and 3 others közzétett” when more than three are, and gave the forms
 „közzétettünk” (first person plural, no „We”), „közzétettek” (third person plural), „és”
@@ -83,7 +83,7 @@ singular is acceptable for two or three listed names.
 ## 2026-09-23: The adjective from „Exercism” is „Exercism-ös” (no glossary row)
 
 **Decided by dem4ron (native speaker), on forum topic 85372
-(https://forum.exercism.org/t/85372/5), in post 5.** We asked whether the derivational
+(https://exercism.org/forum/t/wrong-accusative-case-suffix-on-the-word-exercism/85372/5), in post 5.** We asked whether the derivational
 adjective should be „Exercism-es” or „Exercism-ös”. dem4ron answered: „Yes, that's right.
 Let's use “Exercism-ös””. The adjective takes a hyphen and ö-harmony, like the case
 suffixes in the entry below.
@@ -99,7 +99,7 @@ suffixes in the entry below.
 ## 2026-09-23: Every case suffix on „Exercism” follows a hyphen, with ö-harmony (no glossary row)
 
 **Decided by dem4ron (native speaker), on forum topic 85372
-(https://forum.exercism.org/t/85372/3, post 193250).** This extends the accusative-only entry
+(https://exercism.org/forum/t/wrong-accusative-case-suffix-on-the-word-exercism/85372/3, post 193250).** This extends the accusative-only entry
 below, from earlier today, to every case suffix. dem4ron's reason: A magyar helyesírás
 szabályai puts a hyphen before a suffix when a word keeps its foreign spelling and its
 written ending does not match how it is pronounced (Chicago-ban, New York-i). „Exercism” is
@@ -127,7 +127,7 @@ dominant final vowel is „ö”. dem4ron gave „Exercism-öt” and „Exercis
 ## 2026-09-23: „Exercism” takes its case suffix after a hyphen (no glossary row)
 
 **Decided by dem4ron (native speaker), on forum topic 85372
-(https://forum.exercism.org/t/85372/1).** The donation banner and the donation modal's body
+(https://exercism.org/forum/t/wrong-accusative-case-suffix-on-the-word-exercism/85372/1).** The donation banner and the donation modal's body
 text rendered the accusative of „Exercism” as _Exercisst_, a malformed word that drops the
 end of the name. dem4ron gave the correct form as **„Exercism-öt”**: the name stays whole and
 the suffix follows a hyphen.

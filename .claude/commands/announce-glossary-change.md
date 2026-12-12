@@ -78,8 +78,8 @@ If the operator changes the wording, that is the wording. Do not re-draft it bac
 
 ## Step 5: Post
 
-Check the last few posts on the topic first. If the newest one is already this
-announcement, the marker was lost rather than the post; report that and stop rather than
+Check the last few posts on the thread first (`./scripts/read-forum-thread <topic_id>`). If
+the newest one is already this announcement, the marker was lost rather than the post; report that and stop rather than
 posting it twice.
 
 ```bash
@@ -92,7 +92,7 @@ confirm the merge before you post.
 
 ## Step 6: Report
 
-Report the topic you posted to, the post id, and the **heading of the newest log entry you
+Report the thread you posted to, the post id, and the **heading of the newest log entry you
 announced**. The orchestrator records that as `glossary.announced_through` in
 `languages/$lang/tracking.json`; leave writes to the orchestrator, per "Git belongs to the
 orchestrator". Do not write it yourself.
