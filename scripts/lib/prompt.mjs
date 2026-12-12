@@ -121,7 +121,10 @@ const PATCH_INSTRUCTION = (name, locale) =>
   `replaces line N with the lines in "new". An empty "new" deletes line N.\n` +
   `- {"after": N, "new": ["<line>", ...]} inserts the lines after line N (0 inserts before ` +
   `line 1).\n` +
-  `Line numbers refer to <current-translation> as given, before any edit. Each line in "new" is ` +
+  `Line numbers refer to <current-translation> as given, before any edit: N is the number ` +
+  `printed before the line there. The number is what says which line an edit changes, because ` +
+  `many lines (code fences, blank lines) appear more than once. Take it from the prefix of the ` +
+  `line you mean, and copy that same line into "old", which is checked against it. Each line in "new" is ` +
   `one line without its number prefix and without a newline; an empty string is a blank line. ` +
   `Name each line of the translation at most once. Do not return lines that stay the same.`;
 

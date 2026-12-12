@@ -114,8 +114,9 @@ except calling and writing, and reports items and token estimates per type.
 - When English is edited and the locale holds a translation of the previous version, only
   what changed is sent: the changed paragraphs, or failing that, line edits to the current
   translation. Every other line is kept byte for byte, and the word cap counts only what is
-  sent. The whole file is translated only if both are refused. See "Revising an edited file"
-  in `global/pass-mechanics.md`.
+  sent.
+  The whole file is translated if both are refused, or straight away when the English edit changed at least half the file's lines.
+  See "Revising an edited file" in `global/pass-mechanics.md`.
 - A run can take hours. The worker that owns the job runs it in its own foreground, with the
   longest Bash timeout, and waits for it to exit. If a call times out first, it runs the same
   command again, which skips every item already written. A subagent's background processes

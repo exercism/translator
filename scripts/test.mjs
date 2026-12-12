@@ -897,17 +897,59 @@ await test("when paragraphs and line edits are both refused, the whole file is t
   assert.equal(fs.readFileSync(held(lib.git.blobId(tests)), "utf8"), "# Tests HU\n\nRun the tests with this command: HU\n\n```bash\nruby bob_test.rb --verbose\n```\n");
 });
 
-await test("line edits keep every line they do not name, find a misnumbered line by its text, and refuse an ambiguous one", async () => {
+await test("an edit that changes at least half the file's lines is translated whole straight away, and its words are still only the diff's new prose", async () => {
+  const { wordCount } = await import("./lib/checks.mjs");
+  const tests = "# Running the tests\n\nFirst install the gems.\n\nThen run every test with this command:\n\n```bash\nruby bob_test.rb --verbose\n```\n";
+  repo("ruby", { "docs/TESTS.md": tests });
+  const dry = translate(["track", "ruby", "hu", `--repo=${ruby}`, "--dry-run"]);
+  assert.equal(dry.status, 0, dry.out);
+  const counted = summaryOf(dry.out);
+  assert.equal(counted.counts.hu["track-docs"].rewritten, 1);
+  assert.equal(counted.estimates.hu["track-docs"].words, wordCount("# Running the tests\nFirst install the gems.\nThen run every test with this command:"));
+  // Both revisions would be refused, so a file written with no fallback was never sent for one.
+  const result = translate(["track", "ruby", "hu", `--repo=${ruby}`], { FAKE_ENGINE_PARAGRAPHS: "refuse", FAKE_ENGINE_PATCH: "misplaced" });
+  assert.equal(result.status, 0, result.out);
+  const row = summaryOf(result.out).counts.hu["track-docs"];
+  assert.deepEqual([row.written, row.revised, row.rewritten, row.paragraphs, row.lines, row.fellBack], [1, 1, 1, 0, 0, 0]);
+  assert.match(result.out, /changed 86% of its lines; translating the whole file/);
+  assert.equal(fs.readFileSync(held(lib.git.blobId(tests)), "utf8"), "# Running the tests HU\n\nFirst install the gems. HU\n\nThen run every test with this command: HU\n\n```bash\nruby bob_test.rb --verbose\n```\n");
+});
+
+await test("the changed share counts a diff's added and removed lines against the previous English's lines", async () => {
+  const { changedShare } = await import("./lib/patch.mjs");
+  const diff = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,4 +1,5 @@\n # Title\n-Old line.\n+New line.\n+Another line.\n \n End.\n";
+  assert.equal(changedShare(diff, "# Title\nOld line.\n\nEnd.\n"), 0.75);
+  assert.equal(changedShare("", "One.\nTwo.\n"), 0);
+});
+
+await test("line edits keep every line they do not name, and put a misnumbered line right by its text", async () => {
   const { applyEdits, parseEdits } = await import("./lib/patch.mjs");
   const current = "# Cím\n\nElső sor.  \nMásodik sor.\n\nVége.\n";
   const kept = applyEdits(current, [{ line: 3, old: "Első sor.", new: ["Első sor, javítva."] }, { after: 4, new: ["", "Új bekezdés."] }]);
   assert.equal(kept.text, "# Cím\n\nElső sor, javítva.\nMásodik sor.\n\nÚj bekezdés.\n\nVége.\n");
+  // Text on one other line: that line.
   const moved = applyEdits(current, [{ line: 1, old: "Vége.", new: [] }]);
   assert.deepEqual([moved.text, moved.relocated], ["# Cím\n\nElső sor.  \nMásodik sor.\n\n", 1]);
-  assert.match(applyEdits(current, [{ line: 1, old: "", new: ["x"] }]).error, /2 lines elsewhere/);
+  // Text on several lines: the one nearest the number.
+  const nearest = applyEdits(current, [{ line: 1, old: "", new: ["x"] }]);
+  assert.deepEqual([nearest.text, nearest.relocated], ["# Cím\nx\nElső sor.  \nMásodik sor.\n\nVége.\n", 1]);
+  assert.match(applyEdits(current, [{ line: 1, old: "Nincs ilyen sor.", new: ["x"] }]).error, /no line elsewhere/);
   assert.match(applyEdits(current, [{ line: 6, old: "Vége.", new: [] }, { line: 6, old: "Vége.", new: ["x"] }]).error, /two edits/);
   assert.deepEqual(parseEdits('```json\n{"edits": []}\n```').edits, []);
   assert.match(parseEdits('{"edits": [{"line": 1, "new": ["a"]}]}').error, /neither/);
+});
+
+await test("a repeated line such as a code fence is found by the line number, shifted as much as the nearest certain edit was", async () => {
+  const { applyEdits } = await import("./lib/patch.mjs");
+  const current = "Bevezetés.\n```\na\n```\nKözépen.\n```\nb\n```\n";
+  // A model one line out names line 7 for the fence that opens on line 6.
+  // Lines 6 and 8 are equally near, so on its own the edit is refused.
+  assert.match(applyEdits(current, [{ line: 7, old: "```", new: ["```python"] }]).error, /lines 6 and 8 both do/);
+  // Its neighbour's text is on line 5 and it names line 6, so the fence is taken as line 6.
+  const shifted = applyEdits(current, [{ line: 6, old: "Középen.", new: ["Középen, javítva."] }, { line: 7, old: "```", new: ["```python"] }]);
+  assert.deepEqual([shifted.text, shifted.relocated], ["Bevezetés.\n```\na\n```\nKözépen, javítva.\n```python\nb\n```\n", 2]);
+  // A fence on the line named is used as it is.
+  assert.equal(applyEdits(current, [{ line: 2, old: "```", new: ["```ruby"] }]).text, "Bevezetés.\n```ruby\na\n```\nKözépen.\n```\nb\n```\n");
 });
 
 await test("paragraphs: an exercism/ admonition is prose, code is copied, and a split line is a change", async () => {
