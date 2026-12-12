@@ -115,4 +115,9 @@ const sent = spawnSync("gh", ["api", "-X", "POST", `repos/${REPO}/dispatches`, "
 });
 if (sent.status !== 0) die(`could not dispatch ${I18N_REPO}#${pick.number}: ${(sent.stderr ?? "").trim().split("\n")[0]}`);
 
-summarise(`Dispatched ${url}: ${pick.reason === "never-started" ? "its earlier dispatch was dropped" : "it started and stopped without finishing"}, quiet for ${waited}.`);
+const why = {
+  "never-started": "its earlier dispatch was dropped",
+  "re-queued": "it was queued again after its last run started",
+  stale: "it started and stopped without finishing"
+};
+summarise(`Dispatched ${url}: ${why[pick.reason]}, quiet for ${waited}.`);
