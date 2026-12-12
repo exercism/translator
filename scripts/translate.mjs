@@ -158,10 +158,17 @@ function previousVersion(lib, { repo, ref, file, locale }) {
 /**
  * The git diff from the previous English to the new, as the model is sent it.
  * Both sides are blobs, so git labels them with their ids; the path is put back.
+ * Every locale holding the same previous version needs the same diff, so it is
+ * worked out once.
  */
+const diffs = new Map();
 function englishDiff(lib, { repo, file, previous }) {
-  const diff = lib.git.git(["diff", "--no-color", "--no-ext-diff", previous.id, file.id], repo);
-  return diff.split(previous.id).join(file.path).split(file.id).join(file.path);
+  const key = `${repo}:${previous.id}:${file.id}:${file.path}`;
+  if (!diffs.has(key)) {
+    const diff = lib.git.git(["diff", "--no-color", "--no-ext-diff", previous.id, file.id], repo);
+    diffs.set(key, diff.split(previous.id).join(file.path).split(file.id).join(file.path));
+  }
+  return diffs.get(key);
 }
 
 /**
