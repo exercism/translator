@@ -24,7 +24,7 @@ import { carryOver } from "./lib/carry-over.mjs";
 import { fileTail, fixedPrefix } from "./lib/prompt.mjs";
 import { unfence } from "./lib/deepseek.mjs";
 import { catchUpRepo, catchUpTitle, isCatchUpIssue, parseCatchUpIssue, parseIssue } from "./lib/issues.mjs";
-import { STARTED, hasStarted, nextWaiting, waiting } from "./lib/queue.mjs";
+import { REQUEUED, STARTED, hasStarted, nextWaiting, requeuedSinceStart, waiting } from "./lib/queue.mjs";
 import { holdFrom, scopeOf } from "./lib/issue-scope.mjs";
 import { OUTCOMES, attentionLabel, commitMessage, overCapLabel, issueNumber, issueOutcome, itemsWritten, pendingWrites, perLocaleCounts, transientFailure, untranslatedWords, validateArgs } from "./lib/issue-pass.mjs";
 
@@ -442,6 +442,39 @@ await test("an issue that has started is left to run, and picked up again only o
   // The two-hour window, as the sweep runs it.
   assert.equal(nextWaiting([queueIssue({ number: 50, updatedAt: ago(119), comments: [startComment()] })], OPTIONS), null);
   assert.equal(nextWaiting([queueIssue({ number: 50, updatedAt: ago(121), comments: [startComment()] })], OPTIONS).number, 50);
+});
+
+await test("an issue queued again after its run started is picked up at once, without waiting out the stale window", () => {
+  // exercism/i18n #731 on 2026-12-12: its run started at 22:48 and failed, the
+  // label was added again at the same head at 00:27, and that edit raised no
+  // event, so nothing dispatched it. It waited for the stale window until 02:28.
+  const requeued = queueIssue({ number: 731, updatedAt: ago(10), comments: [startComment(), startComment("Re-queued. Translate at 67e0fbbe554e386246ef0ddf0ccdbb8dd881500e.")] });
+  assert.deepEqual(waiting([requeued], OPTIONS).map((one) => [one.number, one.reason]), [[731, "re-queued"]]);
+  // The sweep's grace window still holds off on a dispatch that may be on its way.
+  assert.equal(nextWaiting([requeued], { ...OPTIONS, graceMinutes: 11 }), null);
+  const moved = queueIssue({ number: 732, updatedAt: ago(1), comments: [startComment(), startComment("The PR's head moved with no change to English. Translate at abc.")] });
+  assert.equal(nextWaiting([moved], OPTIONS).reason, "re-queued");
+  // Once a run has started on the new request, the issue is that run's again.
+  const restarted = queueIssue({ number: 733, updatedAt: ago(1), comments: [...requeued.comments, startComment()] });
+  assert.deepEqual(waiting([restarted], OPTIONS), []);
+  // A re-queue goes before a stale issue, as a dropped dispatch does.
+  const stale = queueIssue({ number: 60, updatedAt: ago(300), comments: [startComment()] });
+  assert.deepEqual(waiting([stale, requeued], OPTIONS).map((one) => one.number), [731, 60]);
+  // needs-attention still wins.
+  assert.equal(nextWaiting([{ ...requeued, labels: [{ name: "translation" }, { name: "needs-attention" }] }], OPTIONS), null);
+});
+
+await test("only the queue app's own re-queue comment counts, and only after a start", () => {
+  const authors = config().github.issue_authors;
+  assert.ok(!requeuedSinceStart({ comments: [startComment("Re-queued. Translate at abc.")] }, authors));
+  assert.ok(!requeuedSinceStart({ comments: [startComment(), { author: { login: "mallory" }, body: "Re-queued. Translate at abc." }] }, authors));
+  // exercism/i18n's source-queue.yml writes these, when it has been checked out
+  // next to this repo.
+  const sourceQueue = path.join(ROOT, "..", "i18n", ".github", "workflows", "source-queue.yml");
+  if (fs.existsSync(sourceQueue)) {
+    const text = fs.readFileSync(sourceQueue, "utf8");
+    for (const prefix of REQUEUED) assert.ok(text.includes(`--body "${prefix}`), `source-queue.yml no longer comments "${prefix}"`);
+  }
 });
 
 await test("a dropped dispatch is dispatched before a stale one, and the longest wait before a shorter one", () => {

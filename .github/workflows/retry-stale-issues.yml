@@ -16,9 +16,11 @@
 # scripts/queue-next.mjs lists the open issues and scripts/lib/queue.mjs chooses
 # between them. An issue that has never started is taken whatever its age,
 # because run-issue.mjs comments on an issue before it does anything else, so an
-# open issue without that comment was never picked up. An issue that started and
-# stopped waits two hours, which leaves a run in progress, and a run that has
-# just failed and commented, alone.
+# open issue without that comment was never picked up. An issue queued again
+# after its last run started is taken in the same way, because that request has
+# not been picked up either. An issue that started and stopped waits two hours,
+# which leaves a run in progress, and a run that has just failed and commented,
+# alone.
 #
 # It dispatches ONE issue, and translate-issue.yml drains the rest behind it.
 # Dispatching a list in a loop is part of the bug this exists to recover from:

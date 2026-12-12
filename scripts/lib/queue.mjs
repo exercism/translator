@@ -15,13 +15,25 @@
 // about: a dispatch dropped a minute ago looks exactly like an issue that was
 // opened a minute ago and is about to run.
 //
-// Two reasons to dispatch, then:
+// Three reasons to dispatch, then:
 //
 //   never-started  no STARTED comment. A dispatch was lost, so run it now.
+//   re-queued      the source repo's queue asked for the issue again after its
+//                  last run started (a REQUEUED comment newer than the last
+//                  STARTED one). That request needs a run of its own, so it is
+//                  treated like an issue that never started.
 //   stale          it started, said why it stopped, and has been quiet since.
 //                  Waiting is what makes this safe: a run that is working
 //                  comments as it goes, and a run that failed for a reason a
 //                  person must fix is labelled `needs-attention` and skipped.
+//
+// A re-queue cannot rely on its own dispatch. The source repo's queue
+// (exercism/i18n's source-queue.yml) re-queues an open issue by editing it and
+// commenting, and exercism/i18n dispatches on the edit. When the label is added
+// again at the same head, the edit changes nothing, GitHub raises no `edited`
+// event, and nothing is dispatched. On 2026-12-12 exercism/i18n #731 was
+// re-queued that way at 00:27 after its first run had failed, and as a started
+// issue it then waited out the two-hour stale window until 02:28.
 //
 // The caller dispatches ONE of these per call. Dispatching a list in a loop is
 // the bug itself: on 2026-09-24 the 11:54 sweep dispatched exercism/i18n #23,
@@ -44,11 +56,28 @@
 /** run-issue.mjs's first comment on an issue it has picked up. */
 export const STARTED = "Starting translation now.";
 
+/**
+ * How exercism/i18n's source-queue.yml begins the comments it posts when it
+ * asks for an open issue again: after the label is added again, and after a
+ * push that moved the PR's head without changing English.
+ */
+export const REQUEUED = ["Re-queued.", "The PR's head moved"];
+
 const commented = (comment, authors) => authors.map((name) => name.replace(/^app\//, "")).includes(String(comment?.author?.login ?? ""));
+
+// `gh` lists an issue's comments oldest first.
+const lastIndex = (issue, authors, prefixes) =>
+  (issue?.comments ?? []).findLastIndex((one) => commented(one, authors) && prefixes.some((prefix) => String(one?.body ?? "").startsWith(prefix)));
 
 /** Has a run of this issue begun? */
 export function hasStarted(issue, authors) {
-  return (issue?.comments ?? []).some((one) => commented(one, authors) && String(one?.body ?? "").startsWith(STARTED));
+  return lastIndex(issue, authors, [STARTED]) >= 0;
+}
+
+/** Was this issue queued again after its last run started? */
+export function requeuedSinceStart(issue, authors) {
+  const started = lastIndex(issue, authors, [STARTED]);
+  return started >= 0 && lastIndex(issue, authors, REQUEUED) > started;
 }
 
 const minutesSince = (when, now) => (now.getTime() - new Date(when).getTime()) / 60000;
@@ -59,7 +88,7 @@ const minutesSince = (when, now) => (now.getTime() - new Date(when).getTime()) /
  * @param issues      `gh issue list --json number,author,createdAt,updatedAt,labels,comments`
  * @param now         the clock, passed in so tests are not timing-dependent
  * @param staleMinutes  how long a started issue must have been quiet
- * @param graceMinutes  how long a never-started issue must have been waiting,
+ * @param graceMinutes  how long a never-started or re-queued issue must have been waiting,
  *                      so that a run which is pending but has not yet commented
  *                      is left alone. Zero for a run draining the queue behind
  *                      itself, which knows the group is about to be free.
@@ -76,11 +105,14 @@ export function waiting(issues, { now, staleMinutes, graceMinutes, authors, skip
     if (!Number.isFinite(quiet)) continue;
     const started = hasStarted(issue, authors);
     if (!started && quiet >= graceMinutes) found.push({ number: issue.number, reason: "never-started", quiet });
-    else if (started && quiet >= staleMinutes) found.push({ number: issue.number, reason: "stale", quiet });
+    else if (started && requeuedSinceStart(issue, authors)) {
+      if (quiet >= graceMinutes) found.push({ number: issue.number, reason: "re-queued", quiet });
+    } else if (started && quiet >= staleMinutes) found.push({ number: issue.number, reason: "stale", quiet });
   }
-  // A never-started issue is known wasted work, so it goes first. Within each
-  // reason the longest wait goes first, so nothing is starved.
-  const rank = (one) => (one.reason === "never-started" ? 0 : 1);
+  // A never-started or re-queued issue is a request nobody has picked up, so it
+  // goes first. Within each rank the longest wait goes first, so nothing is
+  // starved.
+  const rank = (one) => (one.reason === "stale" ? 1 : 0);
   return found.sort((a, b) => rank(a) - rank(b) || b.quiet - a.quiet || a.number - b.number);
 }
 
